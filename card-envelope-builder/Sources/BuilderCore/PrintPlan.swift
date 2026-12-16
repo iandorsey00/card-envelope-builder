@@ -31,6 +31,7 @@ public enum PrintPreset: String, CaseIterable, Identifiable {
 
 public struct PrintPlan {
     public let proof: Data
+    public var artwork: Data { source }
     public let command: String
     public let ticket: String
     public let feedInstruction: String
@@ -43,6 +44,7 @@ public struct PrintPlan {
     private let source: Data
     private let queue: CUPSQueue
     private let profile: PrintProfile
+    private let style: PrintStyle
 
     public init(design: Design, surface: Surface, preset: PrintPreset, queueName: String, profiles: URL,
                 reloadAfterInterior: Bool = false) throws {
@@ -50,18 +52,40 @@ public struct PrintPlan {
             throw BuilderError("Choose a print profile for the selected sheet size.")
         }
         let profileURL = profiles.appendingPathComponent(preset.rawValue).appendingPathExtension("json")
-        var profile = try PrintProfile.load(profileURL)
+        let profile = try PrintProfile.load(profileURL)
         let guide = try PaperLoadingGuide(surface: surface, profile: profile, reloadAfterInterior: reloadAfterInterior)
-        profile.rotation = guide.artworkRotation
         let queue = try CUPSQueue(queueName)
         let source = try Artwork.pdf(design, surfaces: [surface])
+        try self.init(source: source, profile: profile, profileURL: profileURL, guide: guide, queue: queue, style: .automatic)
+    }
+
+    public init(envelope batch: EnvelopeBatch, sheet: EnvelopeBatch.Sheet, typeface: EnvelopeTypeface,
+                queueName: String, profiles: URL) throws {
+        let preset: PrintPreset = sheet.isBack ? .envelope : .envelopeCassette
+        let profileURL = profiles.appendingPathComponent(preset.rawValue).appendingPathExtension("json")
+        let profile = try PrintProfile.load(profileURL)
+        guard profile.paper == .envelope6x9, profile.feed == (sheet.isBack ? .rear : .cassette2),
+              profile.thickPaper, profile.offsetXPoints == 0, profile.offsetYPoints == 0 else {
+            throw BuilderError("The batch needs the original 6 × 9 envelope profile for this feed.")
+        }
+        let guide = sheet.isBack ? .envelopeBack : try PaperLoadingGuide(surface: .envelope, profile: profile, reloadAfterInterior: false)
+        let queue = try CUPSQueue(queueName)
+        let source = try batch.pdf(for: sheet, typeface: typeface)
+        try self.init(source: source, profile: profile, profileURL: profileURL, guide: guide, queue: queue, style: .highQualityMonochrome)
+    }
+
+    private init(source: Data, profile: PrintProfile, profileURL: URL, guide: PaperLoadingGuide, queue: CUPSQueue,
+                 style: PrintStyle) throws {
+        var profile = profile
+        profile.rotation = guide.artworkRotation
         let directory = try Self.makeScratch()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let job = try Self.prepare(source: source, profile: profile, queue: queue, in: directory)
+        let job = try Self.prepare(source: source, profile: profile, queue: queue, style: style, in: directory)
 
         self.source = source
         self.queue = queue
         self.profile = profile
+        self.style = style
         self.profileURL = profileURL
         self.loadingGuide = guide
         self.proof = try Data(contentsOf: job.pdf)
@@ -78,11 +102,34 @@ public struct PrintPlan {
     public func validate(client: CUPSClient = CUPSClient()) throws {
         let directory = try Self.makeScratch()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let job = try Self.prepare(source: source, profile: profile, queue: queue, in: directory)
+        let job = try Self.prepare(source: source, profile: profile, queue: queue, style: style, in: directory)
         let capabilities = try client.capabilities(queue, scratch: directory)
-        try capabilities.check(profile)
+        try capabilities.check(profile, style: style)
         guard capabilities.acceptsJobs else { throw BuilderError("The ET-8550 queue is not accepting jobs.") }
         try client.validate(job, scratch: directory)
+    }
+
+    public struct SubmissionUnconfirmed: LocalizedError {
+        public var errorDescription: String? { "Check the envelope and the printer queue before trying again." }
+    }
+
+    public func submitEnvelope(client: CUPSClient = CUPSClient(), confirm: () -> Bool) throws -> Int {
+        guard style == .highQualityMonochrome else { throw BuilderError("Choose an envelope batch sheet to print.") }
+        let directory = try Self.makeScratch()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let pdf = directory.appendingPathComponent("prepared.pdf")
+        try proof.write(to: pdf, options: .withoutOverwriting)
+        let job = try IPPJob(queue: queue, profile: profile, pdf: pdf, style: style)
+        var confirmed = false
+        do {
+            return try client.submit(job, scratch: directory) { _ in
+                confirmed = confirm()
+                return confirmed
+            }
+        } catch {
+            if confirmed { throw SubmissionUnconfirmed() }
+            throw error
+        }
     }
 
     public static func localQueueNames(client: CUPSClient = CUPSClient()) throws -> [String] {
@@ -93,12 +140,12 @@ public struct PrintPlan {
         }
     }
 
-    private static func prepare(source: Data, profile: PrintProfile, queue: CUPSQueue, in directory: URL) throws -> IPPJob {
+    private static func prepare(source: Data, profile: PrintProfile, queue: CUPSQueue, style: PrintStyle, in directory: URL) throws -> IPPJob {
         let input = directory.appendingPathComponent("artwork.pdf")
         let output = directory.appendingPathComponent("prepared.pdf")
         try source.write(to: input, options: .withoutOverwriting)
         _ = try preparePDF(input: input, output: output, profile: profile, pages: "1")
-        return try IPPJob(queue: queue, profile: profile, pdf: output)
+        return try IPPJob(queue: queue, profile: profile, pdf: output, style: style)
     }
 
     private static func makeScratch() throws -> URL {

@@ -8,11 +8,32 @@ Add photos to either card side, edit the text, then use **Export PDF** for one s
 
 - **Cardstock** follows the media setting appropriate to your stock. For the rear feeder with Letter / Plain Paper, select the matching cardstock profile and confirm Thick Paper on the printer. Use the separate manual-slot profile for compatible Card Stock 1 media.
 - **Second side** uses **Reload after printing the interior** on the exterior. The guide shows the end-over-end flip and the prepared proof changes from 90° to 270° so the orientations agree with the reload.
-- **Envelopes** show which face points up and which edge feeds first. The Cassette 2 front guide uses address-side-down loading. The back guide shows the rear-feeder orientation. The Builder prepares the envelope front. Use a separate PDF for the back.
+- **Envelopes** show which face points up and which edge feeds first. The regular document editor prepares one envelope front. Open **File → Envelope Batch…** for a set of addressed fronts and an optional shared back.
 
 Choose **Find queues** to select your printer. **Check printer settings** checks advertised options and runs IPP `Validate-Job`. **Exact job settings** shows the requested ticket. A successful validation checks reported capabilities. Verify physical fit, output orientation, and Thick Paper at the printer.
 
 Use **Save proof** for the portrait preview. Use the landscape artwork PDF as input when following [the CLI workflow](../et8550-printing/README.md) with a rotation. This applies the rotation once.
+
+## Envelope batch
+
+Choose **Import JSON…** in the batch window. Use one array of strings for each address, with the name first. Each address can contain three to five lines. For example:
+
+```json
+{
+  "schemaVersion": 1,
+  "sender": ["Morgan Vale", "100 Sample Lane", "Example City, CA 00000"],
+  "recipients": [
+    ["Avery Finch", "101 Sample Lane", "Example City, CA 00000"]
+  ],
+  "back": {"occasion": "Winter Greeting", "year": "2027"}
+}
+```
+
+Omit `back` to print fronts only. The 9 × 6 inch proofs align visible ink ½ inch from the top and left for the return address and ½ inch from the bottom and left for the inscription. The delivery address occupies the letter OCR read area. Names and the occasion are Bold, and the addresses and year are Regular. Choose Helvetica Now Display when both faces are available through Core Text or your `~/Library/Fonts` folder. Helvetica Neue is the system alternative.
+
+Select a local ET-8550 queue. Follow the loading guide for one envelope at a time. The batch runs fronts through Cassette 2, then backs through the rear top feeder. Each **Ready** submits one side at actual size, High quality, and monochrome after a settings check. Inspect the envelope and choose **Printed** to advance. If the printer jams or submission can’t be confirmed, check the envelope and clear the previous job before using **Retry…**. Retry brings back the Ready prompt.
+
+Imported addresses and batch progress stay in memory while the app is running. The source JSON stays where you chose it. **Save proof…** writes a PDF only to the location you choose. Printing passes one side to the selected local CUPS queue, whose spool is managed by macOS. Keep real address files and exported proofs outside source repositories.
 
 ## Build
 

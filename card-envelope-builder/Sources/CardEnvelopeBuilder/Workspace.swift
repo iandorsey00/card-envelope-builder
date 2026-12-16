@@ -165,6 +165,7 @@ struct Workspace: View {
                     .foregroundStyle(WorkspaceColor.muted)
             }
             Spacer()
+            if selected == .envelope { OpenEnvelopeBatch().fixedSize() }
             Menu {
                 Button("Export current sheet…") { exportArtwork([selected], name: selected.title) }
                 if selected != .envelope {

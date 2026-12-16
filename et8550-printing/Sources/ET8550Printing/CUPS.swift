@@ -48,20 +48,28 @@ public enum JobOperation: String {
     case print = "Print-Job"
 }
 
+public enum PrintStyle: Equatable {
+    case automatic
+    case highQualityMonochrome
+}
+
 public struct IPPJob {
     public let queue: CUPSQueue
     public let profile: PrintProfile
     public let pdf: URL
+    public let style: PrintStyle
 
-    public init(queue: CUPSQueue, profile: PrintProfile, pdf: URL) throws {
+    public init(queue: CUPSQueue, profile: PrintProfile, pdf: URL, style: PrintStyle = .automatic) throws {
         try profile.validate()
         self.queue = queue; self.profile = profile; self.pdf = pdf
+        self.style = style
     }
 
     public func ticket(_ operation: JobOperation) -> String {
         let size = profile.paper.sizeIPP
         let margin = profile.marginHundredthsMM
         let document = operation == .print ? "\n FILE $filename" : ""
+        let quality = style == .highQualityMonochrome ? "\n ATTR enum print-quality 5\n ATTR keyword print-color-mode monochrome" : ""
         return """
         {
          NAME "ET-8550 \(operation.rawValue)"
@@ -81,7 +89,7 @@ public struct IPPJob {
          ATTR integer number-up 1
          ATTR enum orientation-requested 3
          ATTR integer copies 1
-         ATTR name job-sheets none,none
+         ATTR name job-sheets none,none\(quality)
          ATTR collection media-col {
           MEMBER collection media-size {
            MEMBER integer x-dimension \(size.width)
@@ -116,7 +124,7 @@ public struct CapabilityReport {
         return attributes.filter { keys.contains($0.key) }
     }
 
-    public func check(_ profile: PrintProfile) throws {
+    public func check(_ profile: PrintProfile, style: PrintStyle = .automatic) throws {
         try profile.validate()
         guard (attributes["printer-make-and-model"] as? String)?.localizedCaseInsensitiveContains("ET-8550") == true else {
             throw PrintingError("The queue does not identify itself as an ET-8550.")
@@ -127,6 +135,12 @@ public struct CapabilityReport {
         for (key, value) in constraints {
             guard values(attributes[key], as: String.self).contains(value) else {
                 throw PrintingError("The queue does not advertise \(value) in \(key).")
+            }
+        }
+        if style == .highQualityMonochrome {
+            guard values(attributes["print-quality-supported"], as: Int.self).contains(5),
+                  values(attributes["print-color-mode-supported"], as: String.self).contains("monochrome") else {
+                throw PrintingError("The queue must support High quality and monochrome printing.")
             }
         }
         guard values(attributes["operations-supported"], as: Int.self).contains(4),
@@ -189,7 +203,7 @@ public struct CUPSClient {
          ATTR naturalLanguage attributes-natural-language en
          ATTR uri printer-uri $queue_uri
          ATTR mimeMediaType document-format application/pdf
-         ATTR keyword requested-attributes printer-make-and-model,printer-is-accepting-jobs,printer-state,sides-default,sides-supported,media-source-supported,media-type-supported,media-size-supported,media-col-supported,media-col-database,media-col-ready,print-scaling-supported,document-format-supported,orientation-requested-supported,job-creation-attributes-supported,operations-supported
+         ATTR keyword requested-attributes printer-make-and-model,printer-is-accepting-jobs,printer-state,sides-default,sides-supported,media-source-supported,media-type-supported,media-size-supported,media-col-supported,media-col-database,media-col-ready,print-scaling-supported,document-format-supported,orientation-requested-supported,job-creation-attributes-supported,operations-supported,print-quality-supported,print-color-mode-supported
          STATUS successful-ok
         }
 
@@ -214,7 +228,7 @@ public struct CUPSClient {
         try validatePreparedPDF(job.pdf, size: job.profile.paper.sizePoints)
         // Require a fresh, document-free validation as part of the submission entry point.
         let capability = try capabilities(job.queue, scratch: scratch)
-        try capability.check(job.profile)
+        try capability.check(job.profile, style: job.style)
         guard capability.acceptsJobs else { throw PrintingError("The queue is not accepting jobs.") }
         try validate(job, scratch: scratch)
         let ticket = job.ticket(.print)

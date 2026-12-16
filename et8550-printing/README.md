@@ -39,3 +39,10 @@ Confirm the media setting appropriate for your stock. Epson documents Card Stock
 - The module checks exact source and output page geometry. It rejects mismatched MediaBox and CropBox values, non-unit PDF UserUnit values, and unflattened annotations.
 
 See [Physical calibration](CALIBRATION.md) for patterns and the observation recorder.
+
+## Production checks
+
+- Pair the exterior’s quarter-turn with the specific reload. Start with one card and confirm that the interior and exterior are both upright when folded. Track which short edge enters the feeder after the flip.
+- Check page boxes and scale before printing. For artwork intended to bleed, inspect the prepared edge and compare it with the physical print. Feed alignment and printer expansion can affect edge coverage even with a zero-margin request. Check whether the driver applies enlargement when selecting borderless options. [Epson borderless guidance](https://files.support.epson.com/docid/cpd5/cpd59879/source/printers/source/troubleshooting/reference/problem_borderless.html)
+- If a solid color is banded on paper, compare it with the prepared image and use the printer’s nozzle check when the preparation looks uniform. [Epson nozzle check](https://files.support.epson.com/docid/cpd5/cpd59879/helpcontents.html)
+- Treat job status as a printer report. After a jam, check the envelope or sheet and confirm the previous job is clear before retrying. Confirm one sheet or side at a time when testing a new feed, orientation or stock.

@@ -39,11 +39,30 @@ struct PDFExport: FileDocument {
 }
 
 @main
+@MainActor
 struct CardEnvelopeBuilderApp: App {
+    @StateObject private var envelopeSession = EnvelopeBatchSession()
+
     var body: some Scene {
         DocumentGroup(newDocument: BuilderFile()) { file in
             Workspace(document: file.$document)
         }
         .defaultSize(width: 1200, height: 785)
+        .commands {
+            CommandGroup(after: .newItem) { OpenEnvelopeBatch() }
+        }
+
+        Window("Envelope Batch", id: "envelope-batch") {
+            EnvelopeBatchWindow(session: envelopeSession)
+        }
+        .defaultSize(width: 900, height: 730)
+    }
+}
+
+struct OpenEnvelopeBatch: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Envelope Batch…") { openWindow(id: "envelope-batch") }
     }
 }
