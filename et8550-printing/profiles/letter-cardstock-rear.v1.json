@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "letter-cardstock-rear",
+  "revision": 1,
+  "paper": "us-letter",
+  "feed": "rear",
+  "mediaType": "stationery",
+  "marginHundredthsMM": 300,
+  "thickPaper": true,
+  "rotation": 0,
+  "offsetXPoints": 0,
+  "offsetYPoints": 0
+}

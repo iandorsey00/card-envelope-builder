@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "envelope-6x9-cassette2",
+  "revision": 1,
+  "paper": "envelope-6x9",
+  "feed": "main",
+  "mediaType": "envelope",
+  "marginHundredthsMM": 300,
+  "thickPaper": true,
+  "rotation": 0,
+  "offsetXPoints": 0,
+  "offsetYPoints": 0
+}

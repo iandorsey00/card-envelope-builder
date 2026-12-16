@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+*.app/
+*.zip
+*.pdf
+*.cardenv
+!card-envelope-builder/Resources/Pine and Finch.cardenv
+calibration-results/
+observation.json
+*.log

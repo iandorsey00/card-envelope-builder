@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "letter-cardstock",
+  "revision": 1,
+  "paper": "us-letter",
+  "feed": "manual",
+  "mediaType": "com.epson-thickpaper1",
+  "marginHundredthsMM": 300,
+  "thickPaper": true,
+  "rotation": 0,
+  "offsetXPoints": 0,
+  "offsetYPoints": 0
+}
