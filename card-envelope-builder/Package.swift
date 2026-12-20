@@ -9,6 +9,6 @@ let package = Package(
     targets: [
         .target(name: "BuilderCore", dependencies: [.product(name: "ET8550Printing", package: "et8550-printing")]),
         .executableTarget(name: "CardEnvelopeBuilder", dependencies: ["BuilderCore"]),
-        .testTarget(name: "BuilderCoreTests", dependencies: ["BuilderCore"])
+        .testTarget(name: "BuilderCoreTests", dependencies: ["BuilderCore", "CardEnvelopeBuilder"])
     ]
 )
