@@ -28,8 +28,9 @@ jobs:
             binaries+=("$(swift build "${args[@]}" --show-bin-path)/card-envelope-builder")
           done
           lipo -create "${binaries[@]}" -output "$RUNNER_TEMP/card-envelope-builder"
-          lipo -verify_arch arm64 x86_64 "$RUNNER_TEMP/card-envelope-builder"
-          CARD_ENVELOPE_BINARY="$RUNNER_TEMP/card-envelope-builder"             ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
+          lipo "$RUNNER_TEMP/card-envelope-builder" -verify_arch arm64 x86_64
+          export CARD_ENVELOPE_BINARY="$RUNNER_TEMP/card-envelope-builder"
+          ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Card-Envelope-Builder-rulers-rc
