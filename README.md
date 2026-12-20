@@ -4,10 +4,9 @@ A local macOS app for designing folded cards and addressed envelopes. Check the 
 
 ## Get started
 
-1. Use macOS 13 or later and install Apple’s Swift developer tools.
-2. From this repository, run `./card-envelope-builder/build-app.sh`.
-3. Extract the generated ZIP and open **Card & Envelope Builder**. Open **Pine and Finch.cardenv** for a fictional example.
-4. Open **Print setup** and choose the paper and feeder. Select **Play animation** for the loading sequence. The diagram and written steps are also available with Reduce Motion.
+1. Download the Apple silicon and Intel build for macOS 13 or later. [Latest release](https://github.com/iandorsey00/card-envelope-builder/releases/latest)
+2. Extract the ZIP and open **Card & Envelope Builder**. Open **Pine and Finch.cardenv** for a fictional example.
+3. Open **Print setup** and choose the paper and feeder. Select **Play animation** for the loading sequence. The diagram and written steps are also available with Reduce Motion.
 
 Every prepared job uses one copy, one side, and `print-scaling=none`. **Save proof** exports the prepared portrait PDF. **Check printer settings** uses document-free IPP validation on the selected local CUPS queue. Use the separate CLI for physical printing, with confirmation for each job.
 

@@ -1,8 +1,9 @@
-name: Rulers and guides review
+name: macOS build and tests
 
 on:
   push:
-    branches: [codex/rulers-guides-rc]
+    branches: [main, codex/rulers-guides-rc]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,9 +31,10 @@ jobs:
           lipo -create "${binaries[@]}" -output "$RUNNER_TEMP/card-envelope-builder"
           lipo "$RUNNER_TEMP/card-envelope-builder" -verify_arch arm64 x86_64
           export CARD_ENVELOPE_BINARY="$RUNNER_TEMP/card-envelope-builder"
-          ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' card-envelope-builder/Resources/Info.plist)
+          ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-$version-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Card-Envelope-Builder-rulers-rc
-          path: ${{ runner.temp }}/Card-Envelope-Builder-rulers-rc.zip
+          name: Card-Envelope-Builder-macOS
+          path: ${{ runner.temp }}/Card-Envelope-Builder-*-macOS.zip
           if-no-files-found: error
