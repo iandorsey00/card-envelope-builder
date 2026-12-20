@@ -18,8 +18,18 @@ jobs:
       - name: ET-8550 printing tests
         if: ${{ !cancelled() }}
         run: swift test --package-path et8550-printing
-      - name: Build and verify the macOS app
-        run: ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
+      - name: Build and verify the universal macOS app
+        run: |
+          binaries=()
+          for architecture in arm64 x86_64; do
+            args=(--package-path card-envelope-builder --configuration release
+                  --scratch-path "$RUNNER_TEMP/swift-$architecture" --arch "$architecture")
+            swift build "${args[@]}"
+            binaries+=("$(swift build "${args[@]}" --show-bin-path)/card-envelope-builder")
+          done
+          lipo -create "${binaries[@]}" -output "$RUNNER_TEMP/card-envelope-builder"
+          lipo -verify_arch arm64 x86_64 "$RUNNER_TEMP/card-envelope-builder"
+          CARD_ENVELOPE_BINARY="$RUNNER_TEMP/card-envelope-builder"             ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Card-Envelope-Builder-rulers-rc
