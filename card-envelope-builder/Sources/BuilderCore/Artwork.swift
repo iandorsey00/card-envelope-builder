@@ -21,7 +21,7 @@ public enum Artwork {
     private static func textBoxes(_ design: Design, _ surface: Surface) -> [TextBox] {
         defaultTextBoxes(design, surface).map { original in
             var box = original
-            let offset = design.offset(for: box.id)
+            let offset = design.offset(for: box.id, frame: box.bounds, on: surface)
             box.bounds = box.bounds.offsetBy(dx: offset.x, dy: -offset.y)
             box.baseline = box.baseline.map { $0 - offset.y }
             return box
@@ -119,11 +119,23 @@ public enum Artwork {
         }
     }
 
-    private static func photoFrame(_ design: Design, on surface: Surface) -> CGRect {
-        let frame = design.layoutChoice == .archive || surface == .inside
+    private static func defaultPhotoFrame(_ design: Design, on surface: Surface) -> CGRect {
+        design.layoutChoice == .archive || surface == .inside
             ? CGRect(origin: .zero, size: surface.size) : CGRect(x: 440, y: 275, width: 308, height: 267)
-        let offset = design.offset(for: surface == .inside ? .insidePhoto : .photo)
+    }
+
+    private static func photoFrame(_ design: Design, on surface: Surface) -> CGRect {
+        let frame = defaultPhotoFrame(design, on: surface)
+        let offset = design.offset(for: surface == .inside ? .insidePhoto : .photo, frame: frame, on: surface)
         return frame.offsetBy(dx: offset.x, dy: -offset.y)
+    }
+
+    static func canvasOffset(for object: CanvasObjectID, in design: Design, on surface: Surface) -> CanvasOffset? {
+        if (object == .photo && surface == .outside) || (object == .insidePhoto && surface == .inside) {
+            return design.offset(for: object, frame: defaultPhotoFrame(design, on: surface), on: surface)
+        }
+        guard let box = defaultTextBoxes(design, surface).first(where: { $0.id == object }) else { return nil }
+        return design.offset(for: object, frame: box.bounds, on: surface)
     }
 
     private static func frameLineOrigins(_ frame: CTFrame, in box: CGRect) -> [(CTLine, CGPoint)] {

@@ -78,8 +78,14 @@ public struct Design: Codable {
         return placedCard?.foldX ?? (layoutChoice == .folded ? surface.size.width / 2 : nil)
     }
 
-    func offset(for object: CanvasObjectID) -> CanvasOffset {
-        canvasOffsets?[object.rawValue] ?? .zero
+    private func offsetKey(for object: CanvasObjectID) -> String {
+        "\(layoutChoice.rawValue).\(object.rawValue)"
+    }
+
+    func offset(for object: CanvasObjectID, frame: CGRect, on surface: Surface) -> CanvasOffset {
+        let saved = canvasOffsets?[offsetKey(for: object)] ?? .zero
+        return CanvasOffset(x: min(surface.size.width - frame.maxX, max(-frame.minX, saved.x)),
+                            y: min(frame.minY, max(frame.maxY - surface.size.height, saved.y)))
     }
 
     public mutating func move(_ object: CanvasObjectID, on surface: Surface, by offset: CanvasOffset) {
@@ -88,11 +94,11 @@ public struct Design: Codable {
             if surface == .outside { placedCard?.outside = sheet }
             if surface == .inside { placedCard?.inside = sheet }
         } else if object.usesLayoutOffset && offset != .zero {
-            let old = self.offset(for: object)
+            guard let old = Artwork.canvasOffset(for: object, in: self, on: surface) else { return }
             let updated = CanvasOffset(x: old.x + offset.x, y: old.y + offset.y)
             guard updated.isValid else { return }
             var offsets = canvasOffsets ?? [:]
-            offsets[object.rawValue] = updated == .zero ? nil : updated
+            offsets[offsetKey(for: object)] = updated == .zero ? nil : updated
             canvasOffsets = offsets.isEmpty ? nil : offsets
         }
     }
@@ -136,7 +142,11 @@ public struct Design: Codable {
             throw BuilderError("The project contains invalid sheet guides.")
         }
         if let canvasOffsets {
-            guard canvasOffsets.allSatisfy({ CanvasObjectID(rawValue: $0.key)?.usesLayoutOffset == true && $0.value.isValid }) else {
+            let objects = CanvasObjectID.allCases.filter(\.usesLayoutOffset)
+            let keys = Set(DesignLayout.allCases.flatMap { layout in
+                objects.map { "\(layout.rawValue).\($0.rawValue)" }
+            })
+            guard canvasOffsets.allSatisfy({ keys.contains($0.key) && $0.value.isValid }) else {
                 throw BuilderError("The project contains invalid artwork positions.")
             }
         }

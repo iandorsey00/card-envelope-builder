@@ -32,6 +32,22 @@ final class CanvasDocumentTests: XCTestCase {
         XCTAssertFalse(headline.baselines.isEmpty)
     }
 
+    func testSwitchingLayoutsPreservesEachLayoutsPositions() throws {
+        var design = try Design.decode(Data(contentsOf: fixture))
+        design.layoutChoice = .archive
+        let archive = try XCTUnwrap(Artwork.canvasObjects(design, on: .outside).first { $0.id == .headline })
+        design.layoutChoice = .folded
+        design.move(.headline, on: .outside, by: CanvasOffset(x: -330, y: 0))
+        let folded = try XCTUnwrap(Artwork.canvasObjects(design, on: .outside).first { $0.id == .headline })
+        design.layoutChoice = .archive
+        XCTAssertEqual(Artwork.canvasObjects(design, on: .outside).first { $0.id == .headline }?.visibleBounds,
+                       archive.visibleBounds)
+        var reopened = try Design.decode(design.encoded())
+        reopened.layoutChoice = .folded
+        XCTAssertEqual(Artwork.canvasObjects(reopened, on: .outside).first { $0.id == .headline }?.visibleBounds,
+                       folded.visibleBounds)
+    }
+
     func testMalformedGuidesAreRejected() throws {
         var design = Design.blank
         for position in [-1.0, 433, .infinity, .nan] {

@@ -57,27 +57,35 @@ struct CanvasMarks: View {
         Canvas { context, size in
             if showGuides {
                 for line in sheetLines where line.kind == .fold || line.kind == .margin {
-                    context.stroke(path(line.axis, line.position, size), with: .color(sheetInk),
-                                   style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    stroke(path(line.axis, line.position, size), in: context, color: sheetInk,
+                           style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
                 for guide in guides {
                     let style = StrokeStyle(lineWidth: 1.25, dash: guide.isLocked ? [5, 3] : [])
-                    context.stroke(path(guide.axis, guide.position, size), with: .color(guideInk), style: style)
+                    stroke(path(guide.axis, guide.position, size), in: context, color: guideInk, style: style)
                 }
             }
             if let movingGuide {
-                context.stroke(path(movingGuide.axis, movingGuide.position, size), with: .color(guideInk), lineWidth: 2)
+                stroke(path(movingGuide.axis, movingGuide.position, size), in: context, color: guideInk,
+                       style: StrokeStyle(lineWidth: 2))
             }
             if let movement {
                 for line in movement.lines {
                     let style = StrokeStyle(lineWidth: 1.5, dash: line.kind == .baseline ? [2, 3] : [7, 3])
-                    context.stroke(path(line.axis, line.position, size), with: .color(snapInk), style: style)
+                    stroke(path(line.axis, line.position, size), in: context, color: snapInk, style: style)
                 }
                 for gap in movement.gaps {
-                    context.stroke(gapPath(gap), with: .color(snapInk), lineWidth: 1.5)
+                    stroke(gapPath(gap), in: context, color: snapInk, style: StrokeStyle(lineWidth: 1.5))
                 }
             }
         }
+    }
+
+    private func stroke(_ path: Path, in context: GraphicsContext, color: Color, style: StrokeStyle) {
+        var outline = style
+        outline.lineWidth += 1.5
+        context.stroke(path, with: .color(.white.opacity(0.85)), style: outline)
+        context.stroke(path, with: .color(color), style: style)
     }
 
     private func path(_ axis: GuideAxis, _ position: Double, _ size: CGSize) -> Path {
