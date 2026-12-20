@@ -4,25 +4,6 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-public enum Surface: String, CaseIterable, Identifiable {
-    case outside, inside, envelope
-
-    public var id: Self { self }
-    public var title: String {
-        switch self {
-        case .outside: return "Card outside"
-        case .inside: return "Card inside"
-        case .envelope: return "Envelope"
-        }
-    }
-
-    public var size: CGSize {
-        self == .envelope ? CGSize(width: 648, height: 432) : CGSize(width: 792, height: 612)
-    }
-
-    public var sizeLabel: String { self == .envelope ? "9 × 6 in" : "11 × 8½ in" }
-}
-
 public enum Ink: String, Codable, CaseIterable, Identifiable {
     case pine, terracotta, charcoal
 
@@ -80,6 +61,41 @@ public struct Design: Codable {
     public var layout: DesignLayout? = nil
     public var archiveTypeface: ArchiveTypeface? = nil
     public var placedCard: PlacedCard? = nil
+    private var sheetGuides: [SheetGuide]? = nil
+    private var canvasOffsets: [String: CanvasOffset]? = nil
+
+    public var guides: [SheetGuide] {
+        get { sheetGuides ?? [] }
+        set { sheetGuides = newValue.isEmpty ? nil : newValue }
+    }
+
+    public func guides(on surface: Surface) -> [SheetGuide] {
+        guides.filter { $0.scope.includes(surface) }
+    }
+
+    public func foldPosition(on surface: Surface) -> Double? {
+        guard surface != .envelope else { return nil }
+        return placedCard?.foldX ?? (layoutChoice == .folded ? surface.size.width / 2 : nil)
+    }
+
+    func offset(for object: CanvasObjectID) -> CanvasOffset {
+        canvasOffsets?[object.rawValue] ?? .zero
+    }
+
+    public mutating func move(_ object: CanvasObjectID, on surface: Surface, by offset: CanvasOffset) {
+        if var sheet = placedCard?.sheet(surface) {
+            sheet.move(object, by: offset)
+            if surface == .outside { placedCard?.outside = sheet }
+            if surface == .inside { placedCard?.inside = sheet }
+        } else if object.usesLayoutOffset && offset != .zero {
+            let old = self.offset(for: object)
+            let updated = CanvasOffset(x: old.x + offset.x, y: old.y + offset.y)
+            guard updated.isValid else { return }
+            var offsets = canvasOffsets ?? [:]
+            offsets[object.rawValue] = updated == .zero ? nil : updated
+            canvasOffsets = offsets.isEmpty ? nil : offsets
+        }
+    }
 
     public var layoutChoice: DesignLayout {
         get { layout ?? .folded }
@@ -115,6 +131,15 @@ public struct Design: Codable {
             throw BuilderError("This project uses an unsupported file version.")
         }
         try placedCard?.validate()
+        guard guides.count <= SheetGuide.maximumCount, Set(guides.map(\.id)).count == guides.count,
+              guides.allSatisfy(\.isValid) else {
+            throw BuilderError("The project contains invalid sheet guides.")
+        }
+        if let canvasOffsets {
+            guard canvasOffsets.allSatisfy({ CanvasObjectID(rawValue: $0.key)?.usesLayoutOffset == true && $0.value.isValid }) else {
+                throw BuilderError("The project contains invalid artwork positions.")
+            }
+        }
         guard [headline, subtitle, backNote, message, closing, sender, recipient].allSatisfy({ $0.utf8.count <= 12_000 }) else {
             throw BuilderError("A text field exceeds the project’s 12 KB limit.")
         }

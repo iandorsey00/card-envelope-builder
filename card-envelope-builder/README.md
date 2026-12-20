@@ -4,6 +4,16 @@ The native macOS editor saves editable `.cardenv` files locally. The card uses l
 
 Add photos to either card side, edit the text, then use **Export PDF** for one surface or both card sides. Export reports text that exceeds its frame. Positioned projects also support an editable greeting, knockout label, artwork frame, QR frame, and fold guide.
 
+## Rulers and alignment
+
+Use **Canvas** to choose inches, millimeters, or points and toggle rulers, guides, and snapping independently. Drag down from the top ruler for a horizontal guide or right from the left ruler for a vertical guide. Drag a guide on the sheet to reposition it.
+
+Open **Canvas → Manage Guides** to add, position, lock, unlock, or delete a guide using the keyboard or VoiceOver. Positions start at the top or left edge of the sheet. New guides start on the current surface. Choose **Both card sides** to share a guide at the same sheet coordinate on the interior and exterior. Guides saved in a project keep their positions when you change units, zoom, or printer profiles.
+
+Drag artwork to snap its boundaries or visible text to guides, margins, folds, panel centers, and other objects. Dashed lines show alignment, dotted lines show a baseline match, and paired brackets show equal spacing. Hidden guides can still attract an object while snapping is enabled. Use **Canvas → Move Artwork** for precise positions, including a text object's first baseline. Use the **Edit** menu or Command-Z and Shift-Command-Z to undo and redo canvas edits.
+
+Use **Templates → Save as Template** to save the design, positions, and guides. **New from Template** opens a fresh project. Rulers and guides appear only in the editor.
+
 ## Print setup
 
 - **Cardstock** follows the media setting appropriate to your stock. For the rear feeder with Letter / Plain Paper, select the matching cardstock profile and confirm Thick Paper on the printer. Use the separate manual-slot profile for compatible Card Stock 1 media.

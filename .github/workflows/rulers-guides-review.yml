@@ -1,0 +1,27 @@
+name: Rulers and guides review
+
+on:
+  push:
+    branches: [codex/rulers-guides-rc]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Builder tests
+        run: swift test --package-path card-envelope-builder
+      - name: ET-8550 printing tests
+        if: ${{ !cancelled() }}
+        run: swift test --package-path et8550-printing
+      - name: Build and verify the macOS app
+        run: ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-rulers-rc.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Card-Envelope-Builder-rulers-rc
+          path: ${{ runner.temp }}/Card-Envelope-Builder-rulers-rc.zip
+          if-no-files-found: error

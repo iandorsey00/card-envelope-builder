@@ -10,7 +10,7 @@ struct BuilderFile: FileDocument {
     static var readableContentTypes: [UTType] { [.builderProject] }
     var design = Design.blank
 
-    init() {}
+    init(design: Design = .blank) { self.design = design }
 
     init(configuration: ReadConfiguration) throws {
         guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }

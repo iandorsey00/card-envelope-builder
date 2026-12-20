@@ -38,7 +38,6 @@ enum WorkspaceType {
 struct Workspace: View {
     @Binding var document: BuilderFile
     @State private var selected = Surface.outside
-    @State private var guides = true
     @State private var showingPhotoPicker = false
     @State private var showingPrintReview = false
     @State private var exporting = false
@@ -191,50 +190,7 @@ struct Workspace: View {
 
     private var artboard: some View {
         VStack(spacing: 0) {
-            HStack {
-                Toggle("Sheet guides", isOn: $guides)
-                    .toggleStyle(.checkbox)
-                    .font(WorkspaceType.label)
-                Spacer()
-            }
-            .padding(.horizontal, 25)
-            .padding(.top, 17)
-
-            GeometryReader { geometry in
-                let scale = max(0.1, min((geometry.size.width - 50) / selected.size.width,
-                                         (geometry.size.height - 62) / selected.size.height))
-                let width = selected.size.width * scale
-                VStack(spacing: 9) {
-                    if selected != .envelope && (!archive || placed) {
-                        HStack(spacing: 0) {
-                            Text(selected == .outside ? "BACK PANEL" : "INSIDE LEFT")
-                                .frame(maxWidth: .infinity)
-                            Text(selected == .outside ? "FRONT PANEL" : "INSIDE RIGHT")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .font(WorkspaceType.caption)
-                        .tracking(1.2)
-                        .foregroundStyle(WorkspaceColor.muted)
-                        .frame(width: width)
-                        .accessibilityHidden(true)
-                    }
-                    let design = document.design
-                    Canvas { context, canvasSize in
-                        context.withCGContext { cg in
-                            cg.translateBy(x: 0, y: canvasSize.height)
-                            cg.scaleBy(x: canvasSize.width / selected.size.width, y: -canvasSize.height / selected.size.height)
-                            Artwork.draw(design, on: selected, in: cg, guides: guides)
-                        }
-                    }
-                    .frame(width: width, height: selected.size.height * scale)
-                    .background(.white)
-                    .overlay { Rectangle().strokeBorder(WorkspaceColor.separator) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Live preview of \(selected.title.lowercased())")
-                    .accessibilityValue(previewText)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            CanvasEditor(design: $document.design, surface: selected, previewText: previewText)
 
             HStack {
                 if Artwork.requiresArchiveFont(document.design, on: selected) {
@@ -256,7 +212,7 @@ struct Workspace: View {
             }
             .font(WorkspaceType.secondary)
             .padding(.horizontal, 25)
-            .padding(.bottom, 17)
+            .padding(.vertical, 12)
         }
         .foregroundStyle(WorkspaceColor.ink)
         .background(WorkspaceColor.canvas)

@@ -6,9 +6,10 @@ import ImageIO
 
 public enum Artwork {
     private struct TextBox {
+        let id: CanvasObjectID
         let name: String
         let value: String
-        let bounds: CGRect
+        var bounds: CGRect
         let font: String
         let size: CGFloat
         var centered = true
@@ -18,33 +19,43 @@ public enum Artwork {
     }
 
     private static func textBoxes(_ design: Design, _ surface: Surface) -> [TextBox] {
+        defaultTextBoxes(design, surface).map { original in
+            var box = original
+            let offset = design.offset(for: box.id)
+            box.bounds = box.bounds.offsetBy(dx: offset.x, dy: -offset.y)
+            box.baseline = box.baseline.map { $0 - offset.y }
+            return box
+        }
+    }
+
+    private static func defaultTextBoxes(_ design: Design, _ surface: Surface) -> [TextBox] {
         if design.layoutChoice == .archive {
             return centeredTextBoxes(design, surface)
         }
         switch surface {
         case .outside:
             return [
-                TextBox(name: "Cover title", value: design.headline,
+                TextBox(id: .headline, name: "Cover title", value: design.headline,
                         bounds: CGRect(x: 435, y: design.photo == nil ? 195 : 112, width: 318, height: 150),
                         font: "Georgia", size: design.photo == nil ? 42 : 34),
-                TextBox(name: "Cover subtitle", value: design.subtitle,
+                TextBox(id: .subtitle, name: "Cover subtitle", value: design.subtitle,
                         bounds: CGRect(x: 448, y: design.photo == nil ? 144 : 70, width: 292, height: 44),
                         font: "Helvetica Neue", size: 12),
-                TextBox(name: "Back note", value: design.backNote,
+                TextBox(id: .backNote, name: "Back note", value: design.backNote,
                         bounds: CGRect(x: 47, y: 44, width: 302, height: 42), font: "Helvetica Neue", size: 11)
             ]
         case .inside:
             return [
-                TextBox(name: "Message", value: design.message,
+                TextBox(id: .message, name: "Message", value: design.message,
                         bounds: CGRect(x: 456, y: 208, width: 276, height: 210), font: "Georgia", size: 23, centered: false),
-                TextBox(name: "Closing", value: design.closing,
+                TextBox(id: .closing, name: "Closing", value: design.closing,
                         bounds: CGRect(x: 456, y: 109, width: 276, height: 82), font: "Helvetica Neue", size: 14, centered: false)
             ]
         case .envelope:
             return [
-                TextBox(name: "Return address", value: design.sender,
+                TextBox(id: .sender, name: "Return address", value: design.sender,
                         bounds: CGRect(x: 43, y: 272, width: 246, height: 116), font: "Helvetica Neue", size: 12, centered: false),
-                TextBox(name: "Delivery address", value: design.recipient,
+                TextBox(id: .recipient, name: "Delivery address", value: design.recipient,
                         bounds: CGRect(x: 263, y: 71, width: 312, height: 165), font: "Helvetica Neue", size: 18, centered: false)
             ]
         }
@@ -55,23 +66,23 @@ public enum Artwork {
         switch surface {
         case .outside:
             return [
-                TextBox(name: "Cover title", value: design.headline, bounds: CGRect(x: 36, y: 252, width: 720, height: 104),
+                TextBox(id: .headline, name: "Cover title", value: design.headline, bounds: CGRect(x: 36, y: 252, width: 720, height: 104),
                         font: font, size: 60, baseline: 280),
-                TextBox(name: "Cover subtitle", value: design.subtitle, bounds: CGRect(x: 36, y: 198, width: 720, height: 40),
+                TextBox(id: .subtitle, name: "Cover subtitle", value: design.subtitle, bounds: CGRect(x: 36, y: 198, width: 720, height: 40),
                         font: font, size: 20, baseline: 212),
-                TextBox(name: "Back note", value: design.backNote, bounds: CGRect(x: 36, y: 36, width: 324, height: 42),
+                TextBox(id: .backNote, name: "Back note", value: design.backNote, bounds: CGRect(x: 36, y: 36, width: 324, height: 42),
                         font: font, size: 18, centered: false, baseline: 48)
             ]
         case .inside:
             return [
-                TextBox(name: "Message", value: design.message, bounds: CGRect(x: 432, y: 126, width: 324, height: 450),
+                TextBox(id: .message, name: "Message", value: design.message, bounds: CGRect(x: 432, y: 126, width: 324, height: 450),
                         font: font, size: 38, centered: false, baseline: 526, rows: 8),
-                TextBox(name: "Closing", value: design.closing, bounds: CGRect(x: 432, y: 36, width: 324, height: 68),
+                TextBox(id: .closing, name: "Closing", value: design.closing, bounds: CGRect(x: 432, y: 36, width: 324, height: 68),
                         font: font, size: 30, centered: false, baseline: 56, trailing: true)
             ]
         case .envelope:
             return [
-                TextBox(name: "Recipient name", value: design.recipient, bounds: CGRect(x: 36, y: 168, width: 576, height: 96),
+                TextBox(id: .recipient, name: "Recipient name", value: design.recipient, bounds: CGRect(x: 36, y: 168, width: 576, height: 96),
                         font: font, size: 52, baseline: 202)
             ]
         }
@@ -98,6 +109,69 @@ public enum Artwork {
     private static func fixedLines(_ box: TextBox, ink: CGColor) -> [CTLine] {
         box.value.split(separator: "\n", omittingEmptySubsequences: false)
             .map { CTLineCreateWithAttributedString(attributed(String($0), box: box, ink: ink)) }
+    }
+
+    private static func fixedLineOrigins(_ box: TextBox, baseline: CGFloat, ink: CGColor) -> [(CTLine, CGPoint)] {
+        fixedLines(box, ink: ink).prefix(box.rows).enumerated().map { index, line in
+            let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+            let x = box.centered ? box.bounds.midX - width / 2 : box.trailing ? box.bounds.maxX - width : box.bounds.minX
+            return (line, CGPoint(x: x, y: baseline - CGFloat(index) * box.size * 1.2))
+        }
+    }
+
+    private static func photoFrame(_ design: Design, on surface: Surface) -> CGRect {
+        let frame = design.layoutChoice == .archive || surface == .inside
+            ? CGRect(origin: .zero, size: surface.size) : CGRect(x: 440, y: 275, width: 308, height: 267)
+        let offset = design.offset(for: surface == .inside ? .insidePhoto : .photo)
+        return frame.offsetBy(dx: offset.x, dy: -offset.y)
+    }
+
+    private static func frameLineOrigins(_ frame: CTFrame, in box: CGRect) -> [(CTLine, CGPoint)] {
+        let lines = CTFrameGetLines(frame) as! [CTLine]
+        guard !lines.isEmpty else { return [] }
+        var origins = [CGPoint](repeating: .zero, count: lines.count)
+        CTFrameGetLineOrigins(frame, CFRange(location: 0, length: 0), &origins)
+        return zip(lines, origins).map { line, point in
+            (line, CGPoint(x: point.x + box.minX, y: point.y + box.minY))
+        }
+    }
+
+    static func topLeft(_ rect: CGRect, height: Double) -> CGRect {
+        CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    static func inkBounds(_ line: CTLine, at point: CGPoint) -> CGRect {
+        CTLineGetBoundsWithOptions(line, .useGlyphPathBounds).offsetBy(dx: point.x, dy: point.y)
+    }
+
+    public static func canvasObjects(_ design: Design, on surface: Surface) -> [CanvasObject] {
+        if let sheet = design.placedCard?.sheet(surface) { return PlacedCardRenderer.canvasObjects(sheet) }
+        let height = surface.size.height
+        var objects: [CanvasObject] = []
+        let photo = surface == .inside ? design.insidePhoto : design.photo
+        if surface != .envelope, photo != nil {
+            objects.append(CanvasObject(id: surface == .inside ? .insidePhoto : .photo,
+                                        frame: topLeft(photoFrame(design, on: surface), height: height)))
+        }
+        guard !requiresArchiveFont(design, on: surface) else { return objects }
+        let ink = design.ink.color
+        for box in textBoxes(design, surface) where !box.value.isEmpty {
+            let lines = box.baseline.map { fixedLineOrigins(box, baseline: $0, ink: ink) }
+                ?? frameLineOrigins(makeFrame(box, ink: ink), in: box.bounds)
+            var bounds = CGRect.null
+            var baselines: [Double] = []
+            for (line, point) in lines {
+                let glyphs = inkBounds(line, at: point).intersection(box.bounds)
+                if !glyphs.isEmpty {
+                    bounds = bounds.union(glyphs)
+                    baselines.append(height - point.y)
+                }
+            }
+            guard !bounds.isNull else { continue }
+            objects.append(CanvasObject(id: box.id, frame: topLeft(box.bounds, height: height),
+                                        inkBounds: topLeft(bounds, height: height), baselines: baselines))
+        }
+        return objects
     }
 
     public static func overflowingFields(_ design: Design, on surface: Surface) -> [String] {
@@ -136,9 +210,7 @@ public enum Artwork {
             let photo = surface == .inside ? design.insidePhoto : design.photo
             if let photo, let source = CGImageSourceCreateWithData(photo as CFData, nil),
                let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-                let frame = design.layoutChoice == .archive || surface == .inside
-                    ? CGRect(origin: .zero, size: size) : CGRect(x: 440, y: 275, width: 308, height: 267)
-                drawPhoto(image, in: frame, context: context)
+                drawPhoto(image, in: photoFrame(design, on: surface), context: context)
             } else if surface == .outside && design.layoutChoice == .folded {
                 drawCoverRule(in: context, ink: ink)
             }
@@ -154,10 +226,8 @@ public enum Artwork {
             } else if let baseline = box.baseline {
                 context.saveGState()
                 context.clip(to: box.bounds)
-                for (index, line) in fixedLines(box, ink: ink).prefix(box.rows).enumerated() {
-                    let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-                    let x = box.centered ? box.bounds.midX - width / 2 : box.trailing ? box.bounds.maxX - width : box.bounds.minX
-                    context.textPosition = CGPoint(x: x, y: baseline - CGFloat(index) * box.size * 1.2)
+                for (line, point) in fixedLineOrigins(box, baseline: baseline, ink: ink) {
+                    context.textPosition = point
                     CTLineDraw(line, context)
                 }
                 context.restoreGState()

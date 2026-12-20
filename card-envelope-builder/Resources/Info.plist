@@ -31,6 +31,13 @@
             <key>UTTypeTagSpecification</key>
             <dict><key>public.filename-extension</key><array><string>cardenv</string></array></dict>
         </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.card-envelope-builder.template</string>
+            <key>UTTypeDescription</key><string>Card &amp; Envelope Template</string>
+            <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>cardenvtemplate</string></array></dict>
+        </dict>
     </array>
 </dict>
 </plist>

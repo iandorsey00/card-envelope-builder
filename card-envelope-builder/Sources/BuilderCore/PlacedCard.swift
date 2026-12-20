@@ -9,6 +9,13 @@ public struct SheetRect: Codable {
     public var width: Double
     public var height: Double
 
+    var topLeftRect: CGRect { CGRect(x: x, y: top, width: width, height: height) }
+
+    mutating func move(by offset: CanvasOffset) {
+        x += offset.x
+        top += offset.y
+    }
+
     func drawingRect(pageHeight: Double) -> CGRect {
         CGRect(x: x, y: pageHeight - top - height, width: width, height: height)
     }
@@ -51,6 +58,20 @@ public struct PlacedCardSheet: Codable {
     public var greeting: PlacedGreeting?
     public var label: PlacedKnockoutLabel?
     public var qr: PlacedQR?
+
+    mutating func move(_ object: CanvasObjectID, by offset: CanvasOffset) {
+        switch object {
+        case .artwork: artwork.frame.move(by: offset)
+        case .greeting:
+            greeting?.centerX += offset.x
+            greeting?.inkTop += offset.y
+        case .label:
+            label?.frame.move(by: offset)
+            label?.baseline += offset.y
+        case .qr: qr?.frame.move(by: offset)
+        default: break
+        }
+    }
 }
 
 public struct PlacedCard: Codable {
@@ -129,6 +150,36 @@ enum PlacedCardRenderer {
         let text = line(item.text, font, 0, white)
         return (text, CGPoint(x: item.frame.x + item.frame.width / 2 - CTLineGetTypographicBounds(text, nil, nil, nil) / 2,
                               y: 612 - item.baseline))
+    }
+
+    static func canvasObjects(_ sheet: PlacedCardSheet) -> [CanvasObject] {
+        var objects = [CanvasObject(id: .artwork, frame: sheet.artwork.frame.topLeftRect)]
+        if let qr = sheet.qr {
+            objects.append(CanvasObject(id: .qr, frame: qr.frame.topLeftRect))
+        }
+        if let label = sheet.label {
+            let frame = label.frame.topLeftRect
+            var bounds: CGRect?
+            if !label.text.isEmpty, let font = font(labelFont, label.size) {
+                let (line, point) = labelLine(label, font: font)
+                let ink = Artwork.inkBounds(line, at: point)
+                if !ink.isEmpty { bounds = Artwork.topLeft(ink, height: 612) }
+            }
+            objects.append(CanvasObject(id: .label, frame: frame, inkBounds: bounds,
+                                        baselines: bounds == nil ? [] : [label.baseline]))
+        }
+        if let greeting = sheet.greeting, !greeting.text.isEmpty, let font = font(greetingFont, greeting.size) {
+            let (line, point) = greetingLine(greeting, font: font)
+            let ink = Artwork.inkBounds(line, at: point)
+            if !ink.isEmpty {
+                let bounds = Artwork.topLeft(ink, height: 612)
+                let left = min(greeting.centerX, bounds.minX)
+                let right = max(greeting.centerX, bounds.maxX)
+                let frame = CGRect(x: left, y: bounds.minY, width: right - left, height: bounds.height)
+                objects.append(CanvasObject(id: .greeting, frame: frame, inkBounds: bounds, baselines: [612 - point.y]))
+            }
+        }
+        return objects
     }
 
     static func missingFont(_ sheet: PlacedCardSheet) -> String? {
