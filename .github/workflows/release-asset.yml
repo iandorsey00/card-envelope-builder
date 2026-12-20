@@ -1,0 +1,53 @@
+name: Attach macOS release asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft release tag
+        required: true
+        type: string
+      build_run:
+        description: Successful macOS build run ID for the tagged commit
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the verified macOS ZIP
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      BUILD_RUN: ${{ inputs.build_run }}
+      EXPECTED_SHA256: ${{ inputs.sha256 }}
+    steps:
+      - name: Attach the verified build to the draft
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          revision=$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)
+          run=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN")
+          jq -e --arg sha "$revision" --arg repo "$GH_REPO" '
+            .head_sha == $sha and .repository.full_name == $repo and
+            .head_repository.full_name == $repo and .conclusion == "success" and
+            .path == ".github/workflows/rulers-guides-review.yml"
+          ' <<< "$run" > /dev/null
+
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
+          name="Card-Envelope-Builder-${RELEASE_TAG#v}-macOS.zip"
+          gh run download "$BUILD_RUN" --name Card-Envelope-Builder-macOS --dir "$RUNNER_TEMP/release"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/release/$name" | sha256sum --check
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/release/$name"
