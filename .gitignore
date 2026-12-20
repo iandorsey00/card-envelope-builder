@@ -5,6 +5,7 @@
 *.zip
 *.pdf
 *.cardenv
+*.cardenvtemplate
 !card-envelope-builder/Resources/Pine and Finch.cardenv
 calibration-results/
 observation.json
