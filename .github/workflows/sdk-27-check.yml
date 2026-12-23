@@ -21,6 +21,8 @@ jobs:
       EXPECTED_SDK: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Confirm the SDK and source
         run: |
           git diff --exit-code db9f7d7428898217569b4920f3d549ae69dff11b HEAD -- card-envelope-builder et8550-printing update-app.sh
