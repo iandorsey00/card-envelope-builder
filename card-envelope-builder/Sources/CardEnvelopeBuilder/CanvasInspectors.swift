@@ -77,7 +77,7 @@ struct GuideInspector: View {
                 GridRow {
                     Text("Applies to")
                     Picker("Applies to", selection: $scope) {
-                        ForEach(surface == .envelope ? [GuideScope.envelope] : [.bothCardSides, .outside, .inside]) {
+                        ForEach(surface.isEnvelope ? [GuideScope.bothEnvelopeSides, .envelope, .envelopeBack] : [.bothCardSides, .outside, .inside]) {
                             Text($0.title).tag($0)
                         }
                     }

@@ -1,14 +1,14 @@
 # Builder app
 
-The native macOS editor saves editable `.cardenv` files locally. The card uses landscape US Letter with one full sheet per side. The envelope front uses a 6 × 9 inch sheet. New documents use system fonts and the folded card and postal envelope layout. The centered layout offers a separate optional font choice.
+The native macOS editor saves editable `.cardenv` files locally. The card uses landscape US Letter with one full sheet per side. Both envelope sides use a landscape 6 × 9 inch sheet. New envelopes use the same layout as the batch editor. Existing postal and centered envelope layouts are preserved.
 
-Add photos to either card side, edit the text, then use **Export PDF** for one surface or both card sides. Export reports text that exceeds its frame. Positioned projects also support an editable greeting, knockout label, artwork frame, QR frame, and fold guide.
+Add photos to either card side, edit the text, then use **Export PDF** for one surface or both sides of a card or envelope. Export reports text that exceeds its frame. Positioned projects also support an editable greeting, knockout label, artwork frame, QR frame, and fold guide.
 
 ## Rulers and alignment
 
 Use **Canvas** to choose inches, millimeters, or points and toggle rulers, guides, and snapping independently. Drag down from the top ruler for a horizontal guide or right from the left ruler for a vertical guide. Drag a guide on the sheet to reposition it.
 
-Open **Canvas → Manage Guides** to add, position, lock, unlock, or delete a guide using the keyboard or VoiceOver. Positions start at the top or left edge of the sheet. New guides start on the current surface. Choose **Both card sides** to share a guide at the same sheet coordinate on the interior and exterior. Guides saved in a project keep their positions when you change units, zoom, or printer profiles.
+Open **Canvas → Manage Guides** to add, position, lock, unlock, or delete a guide using the keyboard or VoiceOver. Positions start at the top or left edge of the sheet. New guides start on the current surface. Choose **Both card sides** or **Both envelope sides** to share a guide at the same sheet coordinate. Guides saved in a project keep their positions when you change units, zoom, or printer profiles.
 
 Drag artwork to snap its boundaries or visible text to guides, margins, folds, panel centers, and other objects. Dashed lines show alignment, dotted lines show a baseline match, and paired brackets show equal spacing. Hidden guides can still attract an object while snapping is enabled. Use **Canvas → Move Artwork** for precise positions, including a text object's first baseline. Use the **Edit** menu or Command-Z and Shift-Command-Z to undo and redo canvas edits.
 
@@ -18,7 +18,7 @@ Use **Templates → Save as Template** to save the design, positions, and guides
 
 - **Cardstock** follows the media setting appropriate to your stock. For the rear feeder with Letter / Plain Paper, select the matching cardstock profile and confirm Thick Paper on the printer. Use the separate manual-slot profile for compatible Card Stock 1 media.
 - **Second side** uses **Reload after printing the interior** on the exterior. The guide shows the end-over-end flip and the prepared proof changes from 90° to 270° so the orientations agree with the reload.
-- **Envelopes** show which face points up and which edge feeds first. The regular document editor prepares one envelope front. Open **File → Envelope Batch…** for a set of addressed fronts and an optional shared back.
+- **Envelopes** use the same print setup in the editor and **File → Envelope Batch…**. Choose front only, back only, or both sides. Fronts use Cassette 2 and backs use the rear top feeder.
 
 Choose **Find queues** to select your printer. **Check printer settings** checks advertised options and runs IPP `Validate-Job`. **Exact job settings** shows the requested ticket. A successful validation checks reported capabilities. Verify physical fit, output orientation, and Thick Paper at the printer.
 
@@ -28,7 +28,7 @@ Use **Save proof** for the portrait preview. Use the landscape artwork PDF as in
 
 Choose **File → Address Book** to add, edit, or delete saved addresses and set a default return address. New projects and address-book batches start with that default when it is ready to use. On the envelope, **Choose…** searches saved names and address lines. The address fields also accept manual text.
 
-In **Envelope Batch**, choose **From Address Book…** and select as many recipients as you need. The batch follows the selection order. You can also enter an unsaved recipient, edit the return address for this batch, and include a back inscription.
+In the editor, use **Choose Recipients…** to set an ordered recipient list. The first recipient appears on the canvas and all selected recipients appear in print setup. In **Envelope Batch**, choose **From Address Book…** and select as many recipients as you need. The batch follows the selection order. You can also enter an unsaved recipient, edit the return address for this batch, and include a back inscription.
 
 To migrate older batches, choose **Import Batch Addresses…** in Address Book. Select JSON files or search a local folder. The app copies senders and recipients, keeps the original files, and counts duplicate entries. Different addresses with the same name appear under **Needs review**. Add a name to **Names to flag for review** when you already know its address may be out of date. Use that filter to review the variants and keep the ones you need.
 
@@ -49,7 +49,7 @@ Choose **Import JSON…** in the batch window to work directly from a file. Use 
 }
 ```
 
-Omit `back` to print fronts only. The 9 × 6 inch proofs align visible ink ½ inch from the top and left for the return address and ½ inch from the bottom and left for the inscription. The delivery address occupies the letter OCR read area. Names and the occasion are Bold, and the addresses and year are Regular. Choose Helvetica Now Display when both faces are available through Core Text or your `~/Library/Fonts` folder. Helvetica Neue is the system alternative.
+Omit `back` to print fronts only. The 9 × 6 inch proofs align visible ink ½ inch from the top and left for the return address and ½ inch from the bottom and left for the inscription. The delivery address occupies the letter OCR read area. Names and the occasion use Bold, and addresses and the date use Regular. Helvetica Neue is the public default. Choose Helvetica Now Display if both faces are installed through Core Text or in `~/Library/Fonts`. Templates remember their typeface. **Use Typeface for New Envelopes** sets a local preference for new projects and batches.
 
 Select a local ET-8550 queue. Follow the loading guide for one envelope at a time. The batch runs fronts through Cassette 2, then backs through the rear top feeder. Each **Ready** submits one side at actual size, High quality, and monochrome after a settings check. Inspect the envelope and choose **Printed** to advance. If the printer jams or submission can’t be confirmed, check the envelope and clear the previous job before using **Retry…**. Retry brings back the Ready prompt.
 

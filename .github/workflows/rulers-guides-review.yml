@@ -2,7 +2,7 @@ name: macOS build and tests
 
 on:
   push:
-    branches: [main, codex/rulers-guides-rc, codex/address-book-rc]
+    branches: [main, codex/rulers-guides-rc, codex/address-book-rc, codex/envelope-update-rc]
   workflow_dispatch:
 
 permissions:
@@ -33,8 +33,16 @@ jobs:
           export CARD_ENVELOPE_BINARY="$RUNNER_TEMP/card-envelope-builder"
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' card-envelope-builder/Resources/Info.plist)
           ./card-envelope-builder/build-app.sh "$RUNNER_TEMP/Card-Envelope-Builder-$version-macOS.zip"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "Card-Envelope-Builder-$version-macOS.zip" > SHA256SUMS.txt
+      - name: Test verified installation and rollback
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' card-envelope-builder/Resources/Info.plist)
+          bash card-envelope-builder/Tests/update-app-tests.sh "$RUNNER_TEMP/Card-Envelope-Builder-$version-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Card-Envelope-Builder-macOS
-          path: ${{ runner.temp }}/Card-Envelope-Builder-*-macOS.zip
+          path: |
+            ${{ runner.temp }}/Card-Envelope-Builder-*-macOS.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
           if-no-files-found: error

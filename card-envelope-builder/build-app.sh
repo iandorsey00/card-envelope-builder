@@ -20,6 +20,7 @@ package_dir="$build_dir/package"
 app="$package_dir/Card & Envelope Builder.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Profiles"
 install -m 0755 "$binary" "$app/Contents/MacOS/card-envelope-builder"
+install -m 0755 "$builder_dir/../update-app.sh" "$app/Contents/Resources/update-app.sh"
 cp "$builder_dir/Resources/Info.plist" "$app/Contents/Info.plist"
 if [[ -f "$builder_dir/Resources/AppIcon.icns" ]]; then
     cp "$builder_dir/Resources/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"

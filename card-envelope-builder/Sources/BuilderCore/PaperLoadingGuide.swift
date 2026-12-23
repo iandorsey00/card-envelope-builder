@@ -15,8 +15,8 @@ public struct PaperLoadingGuide: Equatable {
             throw BuilderError("Use the rear top feeder when reloading a printed card interior.")
         }
         let layout: Layout
-        if surface == .envelope {
-            layout = .envelopeFront
+        if surface.isEnvelope {
+            layout = surface == .envelopeBack ? .envelopeBack : .envelopeFront
         } else {
             layout = reloadAfterInterior ? .cardReload : .card
         }

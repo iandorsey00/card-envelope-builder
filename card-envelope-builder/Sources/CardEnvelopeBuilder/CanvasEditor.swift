@@ -163,7 +163,8 @@ struct CanvasEditor: View {
         .overlay { Rectangle().strokeBorder(WorkspaceColor.separator).allowsHitTesting(false) }
         .overlay {
             CanvasMarks(scale: scale, showGuides: showGuides,
-                        sheetLines: CanvasAlignment.sheetLines(on: surface, foldX: design.foldPosition(on: surface)),
+                        sheetLines: CanvasAlignment.sheetLines(on: surface, foldX: design.foldPosition(on: surface),
+                                                              margin: design.guideMargin(on: surface)),
                         guides: displayedGuides, movingGuide: activeGuide, movement: interaction?.movement)
                 .clipped()
                 .allowsHitTesting(false)
@@ -260,7 +261,8 @@ struct CanvasEditor: View {
         // Hidden guides remain alignment targets while snapping is enabled.
         var guides = design.guides(on: surface)
         if case .guide(let guide, _) = current.target { guides.removeAll { $0.id == guide.id } }
-        let targets = CanvasAlignment.targets(on: surface, foldX: design.foldPosition(on: surface), guides: guides)
+        let targets = CanvasAlignment.targets(on: surface, foldX: design.foldPosition(on: surface), guides: guides,
+                                              margin: design.guideMargin(on: surface))
         let offset = CanvasOffset(x: translation.width / scale, y: translation.height / scale)
         switch current.target {
         case .guide(let guide, let isNew):

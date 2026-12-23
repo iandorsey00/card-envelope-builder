@@ -37,7 +37,9 @@ enum WorkspaceType {
 
 struct Workspace: View {
     @Binding var document: BuilderFile
+    @AppStorage(EnvelopePreferences.key) private var envelopeDefault = EnvelopeTypeface.helveticaNeue.rawValue
     @State private var selected = Surface.outside
+    @State private var choosingRecipients = false
     @State private var addressDraft: AddressDraft?
     @State private var showingPhotoPicker = false
     @State private var showingPrintReview = false
@@ -51,6 +53,7 @@ struct Workspace: View {
 
     private var issues: [String] { Artwork.overflowingFields(document.design, on: selected) }
     private var archive: Bool { document.design.layoutChoice == .archive }
+    private var centeredEnvelope: Bool { document.design.envelopeLayoutChoice == .centered }
     private var placed: Bool { document.design.placedCard != nil }
     private var surfaces: [Surface] { placed ? [.outside, .inside] : Surface.allCases }
 
@@ -91,7 +94,22 @@ struct Workspace: View {
             AddressEditor(draft: draft) { _ in }
         }
         .sheet(isPresented: $showingPrintReview) {
-            PrintReview(design: document.design, surface: selected)
+            if selected.isEnvelope {
+                EnvelopePrintSetup(design: document.design, startingSide: selected == .envelopeBack ? .back : .front)
+            } else {
+                PrintReview(design: document.design, surface: selected)
+            }
+        }
+        .sheet(isPresented: $choosingRecipients) {
+            let primary = try? PostalAddress(text: document.design.recipient)
+            let recipients = (primary.map { [$0] } ?? []) + (document.design.additionalRecipients ?? [])
+            AddressBookBatchSheet(recipients: recipients) { chosen in
+                guard let first = chosen.first else { return }
+                var design = document.design
+                design.recipient = centeredEnvelope ? first.name : first.text
+                design.additionalRecipients = chosen.count > 1 ? Array(chosen.dropFirst()) : nil
+                document.design = design
+            }
         }
         .alert("Couldn’t complete the action", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
@@ -129,10 +147,10 @@ struct Workspace: View {
             }
 
             Spacer()
-            Text(selected == .envelope ? "Envelope front" : archive && !placed ? "Full-sheet card" : "Folded card")
+            Text(selected.isEnvelope ? selected.title : archive && !placed ? "Full-sheet card" : "Folded card")
                 .font(WorkspaceType.label)
                 .foregroundStyle(WorkspaceColor.ink)
-            Text(selected == .envelope ? "6 × 9 in envelope" : archive && !placed ? "US Letter · two sides" : "US Letter · center fold")
+            Text(selected.isEnvelope ? "6 × 9 in envelope" : archive && !placed ? "US Letter · two sides" : "US Letter · center fold")
                 .font(WorkspaceType.secondary)
                 .foregroundStyle(WorkspaceColor.muted)
                 .padding(.top, 4)
@@ -168,10 +186,11 @@ struct Workspace: View {
                     .foregroundStyle(WorkspaceColor.muted)
             }
             Spacer()
-            if selected == .envelope { OpenEnvelopeBatch().fixedSize() }
             Menu {
                 Button("Export current sheet…") { exportArtwork([selected], name: selected.title) }
-                if selected != .envelope {
+                if selected.isEnvelope {
+                    Button("Export both envelope sides…") { exportArtwork([.envelope, .envelopeBack], name: "Envelope") }
+                } else {
                     Button("Export both card sides…") { exportArtwork([.outside, .inside], name: "Card") }
                 }
             } label: {
@@ -201,10 +220,13 @@ struct Workspace: View {
                     Label(placed ? "A required macOS font is unavailable" : "Choose an available typeface to preview and export text", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(WorkspaceColor.warning)
                 } else if !issues.isEmpty {
-                    Label("Shorten \(issues.joined(separator: ", ").lowercased()) to fit", systemImage: "exclamationmark.triangle")
+                    Label(selected.isEnvelope && (selected == .envelopeBack || document.design.envelopeLayoutChoice == .approved)
+                          ? issues[0] : "Shorten \(issues.joined(separator: ", ").lowercased()) to fit",
+                          systemImage: "exclamationmark.triangle")
                         .foregroundStyle(WorkspaceColor.warning)
                 } else if previewText.isEmpty {
-                    Text(selected == .envelope ? archive ? "Add the recipient’s name." : "Add the return and delivery addresses."
+                    Text(selected == .envelopeBack ? "Add an occasion and date."
+                         : selected == .envelope ? centeredEnvelope ? "Add the recipient’s name." : "Add the return and delivery addresses."
                          : "Add text in the Artwork panel.")
                         .foregroundStyle(WorkspaceColor.muted)
                 } else {
@@ -233,7 +255,8 @@ struct Workspace: View {
         switch selected {
         case .outside: text = [design.backNote, design.headline, design.subtitle]
         case .inside: text = [design.message, design.closing]
-        case .envelope: text = archive ? [design.recipient] : [design.sender, design.recipient]
+        case .envelope: text = centeredEnvelope ? [design.recipient] : [design.sender, design.recipient]
+        case .envelopeBack: text = [design.occasion, design.date]
         }
         return text.filter { !$0.isEmpty }.joined(separator: ". ")
     }
@@ -247,7 +270,7 @@ struct Workspace: View {
                 if let card = Binding($document.design.placedCard) {
                     PlacedSheetInspector(sheet: selected == .outside ? card.outside : card.inside, foldX: card.foldX)
                 } else {
-                layoutControls
+                if selected.isEnvelope { envelopeControls } else { layoutControls }
                 switch selected {
                 case .outside:
                     field("Cover title", text: $document.design.headline, lines: archive ? 2 : 3)
@@ -262,20 +285,63 @@ struct Workspace: View {
                     field("Closing", text: $document.design.closing, lines: 3)
                     photoControls
                 case .envelope:
-                    if archive {
+                    if centeredEnvelope {
                         addressField("Recipient name", text: $document.design.recipient, lines: 2, nameOnly: true)
                     } else {
                         addressField("Return address", text: $document.design.sender, lines: 5)
                         addressField("Delivery address", text: $document.design.recipient, lines: 5)
                     }
+                    Button("Choose Recipients…") { choosingRecipients = true }
+                    if let count = document.design.additionalRecipients?.count, count > 0 {
+                        Text("\(count + 1) recipients in print setup")
+                            .font(WorkspaceType.secondary).foregroundStyle(WorkspaceColor.muted)
+                        Button("Remove Additional Recipients") { document.design.additionalRecipients = nil }
+                    }
+                case .envelopeBack:
+                    TextField("Occasion", text: $document.design.occasion)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Date", text: $document.design.date)
+                        .textFieldStyle(.roundedBorder)
                 }
-                inkPicker
+                if !selected.isEnvelope || (selected == .envelope && document.design.envelopeLayoutChoice != .approved) {
+                    inkPicker
+                }
                 }
             }
             .padding(20)
         }
         .frame(width: 282)
         .background(WorkspaceColor.panel)
+    }
+
+    private var envelopeControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if selected == .envelope {
+                Picker("Envelope layout", selection: $document.design.envelopeLayoutChoice) {
+                    ForEach(EnvelopeLayout.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            if selected == .envelopeBack || document.design.envelopeLayoutChoice == .approved {
+                Picker("Envelope typeface", selection: $document.design.envelopeTypefaceChoice) {
+                    ForEach(EnvelopeTypeface.allCases) { font in
+                        Text(font.isAvailable ? font.title : "\(font.title) · Unavailable")
+                            .tag(font).disabled(!font.isAvailable)
+                    }
+                }
+                if envelopeDefault == document.design.envelopeTypefaceChoice.rawValue {
+                    Text("Default for new envelopes").font(WorkspaceType.secondary).foregroundStyle(WorkspaceColor.muted)
+                } else {
+                    Button("Use Typeface for New Envelopes") {
+                        envelopeDefault = document.design.envelopeTypefaceChoice.rawValue
+                    }
+                    .disabled(!document.design.envelopeTypefaceChoice.isAvailable)
+                }
+            } else if centeredEnvelope {
+                Picker("Typeface", selection: $document.design.typefaceChoice) {
+                    ForEach(ArchiveTypeface.allCases) { Text($0.title).tag($0) }
+                }
+            }
+        }
     }
 
     private var layoutControls: some View {
@@ -392,6 +458,7 @@ struct Workspace: View {
         case .outside: return "rectangle.split.2x1"
         case .inside: return "book"
         case .envelope: return "envelope"
+        case .envelopeBack: return "envelope.open"
         }
     }
 
@@ -401,5 +468,35 @@ struct Workspace: View {
             exportName = name
             exporting = true
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+@MainActor
+private struct EnvelopePrintSetup: View {
+    let design: Design
+    let startingSide: EnvelopeSides
+
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var session = EnvelopeBatchSession()
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(session.busy || session.result != nil)
+            }
+            .padding([.top, .horizontal], 18)
+            EnvelopeBatchWindow(session: session, allowsSources: false)
+        }
+        .interactiveDismissDisabled(session.busy || session.result != nil)
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            session.install(EnvelopeBatch(design: design), sides: startingSide,
+                            typeface: design.envelopeTypefaceChoice)
+        }
     }
 }

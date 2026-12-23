@@ -83,7 +83,7 @@ public struct PlacedCard: Codable {
         switch surface {
         case .outside: return outside
         case .inside: return inside
-        case .envelope: return nil
+        case .envelope, .envelopeBack: return nil
         }
     }
 

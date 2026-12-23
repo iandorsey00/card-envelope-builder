@@ -2,7 +2,22 @@ import BuilderCore
 import SwiftUI
 
 struct AddressBookBatchSheet: View {
-    let prepare: (EnvelopeBatch) -> Void
+    let existingRecipients: [PostalAddress]?
+    let apply: ([PostalAddress], String, String?, String?) throws -> Void
+
+    init(prepare: @escaping (EnvelopeBatch) -> Void) {
+        existingRecipients = nil
+        apply = { recipients, sender, occasion, date in
+            let address = try PostalAddress(text: sender)
+            let batch = try EnvelopeBatch(sender: address, recipients: recipients, occasion: occasion, year: date)
+            prepare(batch)
+        }
+    }
+
+    init(recipients: [PostalAddress], select: @escaping ([PostalAddress]) -> Void) {
+        existingRecipients = recipients
+        apply = { recipients, _, _, _ in select(recipients) }
+    }
 
     @EnvironmentObject private var session: AddressBookSession
     @Environment(\.dismiss) private var dismiss
@@ -21,13 +36,15 @@ struct AddressBookBatchSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New Envelope Batch").font(.title2)
-            HStack {
-                Text("Return address").font(WorkspaceType.label)
-                Spacer()
-                AddressPickerButton(label: "Return address") { sender = $0.text }
+            Text(existingRecipients == nil ? "New Envelope Batch" : "Choose Recipients").font(.title2)
+            if existingRecipients == nil {
+                HStack {
+                    Text("Return address").font(WorkspaceType.label)
+                    Spacer()
+                    AddressPickerButton(label: "Return address") { sender = $0.text }
+                }
+                addressEditor("Return address", text: $sender, height: 72)
             }
-            addressEditor("Return address", text: $sender, height: 72)
             HStack {
                 Text("Delivery addresses").font(WorkspaceType.label)
                 Spacer()
@@ -45,26 +62,31 @@ struct AddressBookBatchSheet: View {
                 }
                 .padding(.top, 8)
             }
-            Toggle("Include a back inscription", isOn: $printBacks)
-            if printBacks {
-                HStack {
-                    TextField("Occasion", text: $occasion)
-                    TextField("Year", text: $year).frame(width: 105)
+            if existingRecipients == nil {
+                Toggle("Include a back inscription", isOn: $printBacks)
+                if printBacks {
+                    HStack {
+                        TextField("Occasion", text: $occasion)
+                        TextField("Date", text: $year).frame(width: 140)
+                    }
+                    .textFieldStyle(.roundedBorder)
                 }
-                .textFieldStyle(.roundedBorder)
             }
             if let error { Text(error).foregroundStyle(WorkspaceColor.warning) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Prepare Batch") { build() }
+                Button(existingRecipients == nil ? "Prepare Batch" : "Use Selected") { build() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(selected.isEmpty)
             }
         }
         .padding(20)
         .frame(width: 550)
-        .onAppear { sender = session.book.defaultReturnAddress?.address.text ?? "" }
+        .onAppear {
+            sender = session.book.defaultReturnAddress?.address.text ?? ""
+            for address in existingRecipients ?? [] { selectAddress(address) }
+        }
     }
 
     private var recipients: some View {
@@ -106,9 +128,7 @@ struct AddressBookBatchSheet: View {
     private func addManualRecipient() {
         do {
             let address = try PostalAddress(text: manualText)
-            let entry = choices.first { $0.address == address } ?? SavedAddress(address: address)
-            if !choices.contains(where: { $0.id == entry.id }) { manual.append(entry) }
-            if !selected.contains(entry.id) { selected.append(entry.id) }
+            selectAddress(address)
             manualText = ""
             query = ""
             showingManual = false
@@ -116,14 +136,19 @@ struct AddressBookBatchSheet: View {
         } catch { self.error = error.localizedDescription }
     }
 
+    private func selectAddress(_ address: PostalAddress) {
+        let entry = choices.first { $0.address == address } ?? SavedAddress(address: address)
+        if !choices.contains(where: { $0.id == entry.id }) { manual.append(entry) }
+        if !selected.contains(entry.id) { selected.append(entry.id) }
+    }
+
     private func build() {
         do {
-            let sender = try PostalAddress(text: sender)
             let addresses = Dictionary(uniqueKeysWithValues: choices.map { ($0.id, $0.address) })
-            let batch = try EnvelopeBatch(sender: sender, recipients: selected.compactMap { addresses[$0] },
-                                          occasion: printBacks ? occasion : nil, year: printBacks ? year : nil)
+            let recipients = selected.compactMap { addresses[$0] }
+            guard !recipients.isEmpty else { throw BuilderError("Choose at least one delivery address.") }
+            try apply(recipients, sender, printBacks ? occasion : nil, printBacks ? year : nil)
             dismiss()
-            prepare(batch)
         } catch { self.error = error.localizedDescription }
     }
 }

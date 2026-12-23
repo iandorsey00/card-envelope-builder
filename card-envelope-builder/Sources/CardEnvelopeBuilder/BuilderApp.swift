@@ -13,7 +13,7 @@ struct BuilderFile: FileDocument {
     init(design: Design = .blank) { self.design = design }
 
     static func newDocument(store: AddressBookStore = .local) -> Self {
-        var design = Design.blank
+        var design = Design.newProject(typeface: EnvelopePreferences.typeface)
         if let saved = try? store.load().defaultReturnAddress {
             design.sender = saved.address.text
         }
@@ -46,11 +46,25 @@ struct PDFExport: FileDocument {
     }
 }
 
+enum EnvelopePreferences {
+    static let key = "DefaultEnvelopeTypeface"
+
+    static var typeface: EnvelopeTypeface {
+        get {
+            guard let value = UserDefaults.standard.string(forKey: key),
+                  let font = EnvelopeTypeface(rawValue: value), font.isAvailable else { return .helveticaNeue }
+            return font
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
+}
+
 @main
 @MainActor
 struct CardEnvelopeBuilderApp: App {
     @StateObject private var envelopeSession = EnvelopeBatchSession()
     @StateObject private var addressBook = AddressBookSession()
+    @StateObject private var updater = AppUpdate()
 
     var body: some Scene {
         DocumentGroup(newDocument: BuilderFile.newDocument()) { file in
@@ -59,6 +73,10 @@ struct CardEnvelopeBuilderApp: App {
         }
         .defaultSize(width: 1200, height: 785)
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updater.check() }
+                    .disabled(updater.checking)
+            }
             CommandGroup(after: .newItem) {
                 OpenEnvelopeBatch()
                 OpenAddressBook()

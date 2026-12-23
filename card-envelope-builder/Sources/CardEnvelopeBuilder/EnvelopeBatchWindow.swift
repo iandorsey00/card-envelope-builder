@@ -20,12 +20,15 @@ final class EnvelopeBatchSession: ObservableObject {
     @Published var queue = "" {
         didSet { if queue != oldValue { prepare() } }
     }
-    @Published var typeface: EnvelopeTypeface = EnvelopeTypeface.helveticaNow.isAvailable ? .helveticaNow : .helveticaNeue {
+    @Published var sides = EnvelopeSides.front {
+        didSet { if sides != oldValue { prepare() } }
+    }
+    @Published var typeface: EnvelopeTypeface = EnvelopePreferences.typeface {
         didSet { if typeface != oldValue { prepare() } }
     }
 
     var sheet: EnvelopeBatch.Sheet? {
-        guard let sheets = batch?.sheets, sheets.indices.contains(position) else { return nil }
+        guard let sheets = batch?.sheets(for: sides), sheets.indices.contains(position) else { return nil }
         return sheets[position]
     }
 
@@ -37,11 +40,13 @@ final class EnvelopeBatchSession: ObservableObject {
         install(try EnvelopeBatch.load(url))
     }
 
-    func install(_ batch: EnvelopeBatch) {
+    func install(_ batch: EnvelopeBatch, sides initialSides: EnvelopeSides? = nil, typeface selectedTypeface: EnvelopeTypeface? = nil) {
         guard !busy, result == nil else { return }
         self.batch = batch
         position = 0
         result = nil
+        typeface = selectedTypeface ?? EnvelopePreferences.typeface
+        sides = initialSides ?? (batch.hasBack ? .both : .front)
         prepare()
         if queues.isEmpty { findQueues() }
     }
@@ -67,7 +72,7 @@ final class EnvelopeBatchSession: ObservableObject {
             defer { busy = false }
             do {
                 queues = try await Task.detached { try PrintPlan.localQueueNames() }.value
-                if queues.isEmpty {
+                if queues.isEmpty, plan != nil {
                     message = "Add your printer in System Settings, then find printers again."
                 } else if queues.count == 1 || (!queue.isEmpty && !queues.contains(queue)) {
                     queue = queues.count == 1 ? queues[0] : ""
@@ -110,6 +115,7 @@ final class EnvelopeBatchSession: ObservableObject {
 
 struct EnvelopeBatchWindow: View {
     @ObservedObject var session: EnvelopeBatchSession
+    var allowsSources = true
     private enum Source { case addressBook, json }
 
     @State private var importing = false
@@ -126,15 +132,17 @@ struct EnvelopeBatchWindow: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(heading).font(WorkspaceType.title).accessibilityAddTraits(.isHeader)
                     if let batch = session.batch, let sheet = session.sheet {
-                        Text(batch.recipients[sheet.number - 1][0])
+                        Text(batch.recipients[sheet.number - 1].first ?? "")
                             .font(WorkspaceType.body).foregroundStyle(WorkspaceColor.muted).privacySensitive()
                     }
                 }
                 Spacer()
-                Button("From Address Book…") { choose(.addressBook) }
-                    .disabled(session.busy || session.result != nil)
-                Button("Import JSON…") { choose(.json) }
-                    .disabled(session.busy || session.result != nil)
+                if allowsSources {
+                    Button("From Address Book…") { choose(.addressBook) }
+                        .disabled(session.busy || session.result != nil)
+                    Button("Import JSON…") { choose(.json) }
+                        .disabled(session.busy || session.result != nil)
+                }
             }
             .padding(19)
             Divider()
@@ -242,10 +250,18 @@ struct EnvelopeBatchWindow: View {
                     }
                     Button("Find printers") { session.findQueues() }
                 }
-                Picker("Typeface", selection: $session.typeface) {
-                    ForEach(EnvelopeTypeface.allCases) { typeface in
-                        Text(typeface.isAvailable ? typeface.title : "\(typeface.title) · Unavailable")
-                            .tag(typeface).disabled(!typeface.isAvailable)
+                Picker("Print sides", selection: $session.sides) {
+                    ForEach(EnvelopeSides.allCases) { sides in
+                        Text(sides.title).tag(sides).disabled(sides != .front && session.batch?.hasBack != true)
+                    }
+                }
+                .disabled(session.position > 0)
+                if allowsSources {
+                    Picker("Typeface", selection: $session.typeface) {
+                        ForEach(EnvelopeTypeface.allCases) { typeface in
+                            Text(typeface.isAvailable ? typeface.title : "\(typeface.title) · Unavailable")
+                                .tag(typeface).disabled(!typeface.isAvailable)
+                        }
                     }
                 }
                 if let plan = session.plan {

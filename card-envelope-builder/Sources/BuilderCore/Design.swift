@@ -26,6 +26,19 @@ public enum DesignLayout: String, Codable, CaseIterable, Identifiable {
     public var title: String { self == .archive ? "Centered card and envelope" : "Folded card and postal envelope" }
 }
 
+public enum EnvelopeLayout: String, Codable, CaseIterable, Identifiable {
+    case approved, postal, centered
+
+    public var id: Self { self }
+    public var title: String {
+        switch self {
+        case .approved: return "Envelope"
+        case .postal: return "Postal (legacy)"
+        case .centered: return "Centered (legacy)"
+        }
+    }
+}
+
 public enum ArchiveTypeface: String, Codable, CaseIterable, Identifiable {
     case original, helveticaNeue
 
@@ -61,6 +74,11 @@ public struct Design: Codable {
     public var layout: DesignLayout? = nil
     public var archiveTypeface: ArchiveTypeface? = nil
     public var placedCard: PlacedCard? = nil
+    public var envelopeLayout: EnvelopeLayout? = nil
+    public var envelopeTypeface: EnvelopeTypeface? = nil
+    public var additionalRecipients: [PostalAddress]? = nil
+    private var envelopeOccasion: String? = nil
+    private var envelopeDate: String? = nil
     private var sheetGuides: [SheetGuide]? = nil
     private var canvasOffsets: [String: CanvasOffset]? = nil
 
@@ -69,21 +87,64 @@ public struct Design: Codable {
         set { sheetGuides = newValue.isEmpty ? nil : newValue }
     }
 
+    public var envelopeLayoutChoice: EnvelopeLayout {
+        get { envelopeLayout ?? (layoutChoice == .archive ? .centered : .postal) }
+        set { envelopeLayout = newValue }
+    }
+
+    public var envelopeTypefaceChoice: EnvelopeTypeface {
+        get { envelopeTypeface ?? .helveticaNeue }
+        set { envelopeTypeface = newValue }
+    }
+
+    public var occasion: String {
+        get { envelopeOccasion ?? "" }
+        set { envelopeOccasion = newValue.isEmpty ? nil : newValue }
+    }
+
+    public var date: String {
+        get { envelopeDate ?? "" }
+        set { envelopeDate = newValue.isEmpty ? nil : newValue }
+    }
+
+    public var hasBackInscription: Bool { !occasion.isEmpty || !date.isEmpty }
+
+    public static func newProject(typeface: EnvelopeTypeface = .helveticaNeue) -> Self {
+        var design = blank
+        design.envelopeLayoutChoice = .approved
+        design.envelopeTypefaceChoice = typeface
+        return design
+    }
+
     public func guides(on surface: Surface) -> [SheetGuide] {
         guides.filter { $0.scope.includes(surface) }
     }
 
+    public func guideMargin(on surface: Surface) -> Double {
+        EnvelopeArtwork.usesApprovedLayout(self, on: surface) ? EnvelopeArtwork.margin : 24
+    }
+
     public func foldPosition(on surface: Surface) -> Double? {
-        guard surface != .envelope else { return nil }
+        guard !surface.isEnvelope else { return nil }
         return placedCard?.foldX ?? (layoutChoice == .folded ? surface.size.width / 2 : nil)
     }
 
-    private func offsetKey(for object: CanvasObjectID) -> String {
-        "\(layoutChoice.rawValue).\(object.rawValue)"
+    private func offsetKey(for object: CanvasObjectID, on surface: Surface) -> String {
+        if surface == .envelopeBack || (surface == .envelope && envelopeLayoutChoice == .approved) {
+            return "envelope.\(object.rawValue)"
+        }
+        if surface == .envelope {
+            return "\(envelopeLayoutChoice == .centered ? DesignLayout.archive.rawValue : DesignLayout.folded.rawValue).\(object.rawValue)"
+        }
+        return "\(layoutChoice.rawValue).\(object.rawValue)"
+    }
+
+    func storedOffset(for object: CanvasObjectID, on surface: Surface) -> CanvasOffset {
+        canvasOffsets?[offsetKey(for: object, on: surface)] ?? .zero
     }
 
     func offset(for object: CanvasObjectID, frame: CGRect, on surface: Surface) -> CanvasOffset {
-        let saved = canvasOffsets?[offsetKey(for: object)] ?? .zero
+        let saved = storedOffset(for: object, on: surface)
         return CanvasOffset(x: min(surface.size.width - frame.maxX, max(-frame.minX, saved.x)),
                             y: min(frame.minY, max(frame.maxY - surface.size.height, saved.y)))
     }
@@ -98,7 +159,7 @@ public struct Design: Codable {
             let updated = CanvasOffset(x: old.x + offset.x, y: old.y + offset.y)
             guard updated.isValid else { return }
             var offsets = canvasOffsets ?? [:]
-            offsets[offsetKey(for: object)] = updated == .zero ? nil : updated
+            offsets[offsetKey(for: object, on: surface)] = updated == .zero ? nil : updated
             canvasOffsets = offsets.isEmpty ? nil : offsets
         }
     }
@@ -143,15 +204,18 @@ public struct Design: Codable {
         }
         if let canvasOffsets {
             let objects = CanvasObjectID.allCases.filter(\.usesLayoutOffset)
-            let keys = Set(DesignLayout.allCases.flatMap { layout in
-                objects.map { "\(layout.rawValue).\($0.rawValue)" }
+            let keys = Set((DesignLayout.allCases.map(\.rawValue) + ["envelope"]).flatMap { layout in
+                objects.map { "\(layout).\($0.rawValue)" }
             })
             guard canvasOffsets.allSatisfy({ keys.contains($0.key) && $0.value.isValid }) else {
                 throw BuilderError("The project contains invalid artwork positions.")
             }
         }
-        guard [headline, subtitle, backNote, message, closing, sender, recipient].allSatisfy({ $0.utf8.count <= 12_000 }) else {
+        guard [headline, subtitle, backNote, message, closing, sender, recipient, occasion, date].allSatisfy({ $0.utf8.count <= 12_000 }) else {
             throw BuilderError("A text field exceeds the project’s 12 KB limit.")
+        }
+        guard (additionalRecipients?.count ?? 0) < AddressBook.maximumRecords else {
+            throw BuilderError("This project has too many envelope recipients.")
         }
         for photo in [photo, insidePhoto].compactMap({ $0 }) {
             guard photo.count <= Self.maximumPhotoBytes,
@@ -167,7 +231,7 @@ public struct Design: Codable {
     }
 
     public mutating func importPhoto(from url: URL, on surface: Surface = .outside) throws {
-        guard surface != .envelope else { throw BuilderError("Select a card side to add a photo.") }
+        guard !surface.isEnvelope else { throw BuilderError("Select a card side to add a photo.") }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,

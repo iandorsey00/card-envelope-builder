@@ -8,9 +8,17 @@ A local macOS app for designing folded cards and addressed envelopes. Check the 
 2. Extract the ZIP and open **Card & Envelope Builder**. Open **Pine and Finch.cardenv** for a fictional example.
 3. Open **Print setup** and choose the paper and feeder. Select **Play animation** for the loading sequence. The diagram and written steps are also available with Reduce Motion.
 
-Every prepared job uses one copy, one side, and `print-scaling=none`. **Save proof** exports the prepared portrait PDF. **Check printer settings** uses document-free IPP validation on the selected local CUPS queue. Use the separate CLI for physical printing, with confirmation for each job.
+Every prepared job uses one copy, one side, and `print-scaling=none`. **Save proof** exports the prepared portrait PDF. **Check printer settings** uses document-free IPP validation on the selected local CUPS queue. Envelope print setup confirms each side in the app. The printing CLI also supports individually confirmed jobs.
 
-The hardware workflow was tested on an Epson ET-8550. The editor and offline PDF preparation work without a printer. Only the ET-8550 profiles are included. The 6 × 9 cassette profile is opt-in. Check that the stock fits flat and the printer recognizes its size and media type.
+The hardware workflow was tested on an Epson ET-8550. The editor and offline PDF preparation work without a printer. Only the ET-8550 profiles are included. The envelope workflow uses Cassette 2 for fronts and the rear top feeder for backs.
+
+## Updates
+
+On macOS, choose **Card & Envelope Builder → Check for Updates…** to review the version, release notes, and size. Save edited documents before approving the replacement. The app keeps a rollback copy and reopens after installation.
+
+Run `./update-app.sh` to update an installed app from the latest stable GitHub release or install under `~/Applications` if the app is absent. Use `--app "/path/Card & Envelope Builder.app"` for a different destination you can write to. Use `--build-from /path/to/checkout` to build from a clean checkout after a fast-forward-only update. Use `--rollback "/path/to/the/rollback.app"` with the same destination to restore the backup. The updater prints the backup location.
+
+GitHub publishes the macOS ZIP and its SHA-256 checksum. The updater verifies the archive, bundle version, architecture, and macOS code signature. Releases use ad hoc signing, which verifies code integrity. Developer ID signing would be needed to authenticate the publisher through macOS. Ordinary updates use system tools and leave your address book, preferences, templates, and documents in place.
 
 ## Source and tests
 

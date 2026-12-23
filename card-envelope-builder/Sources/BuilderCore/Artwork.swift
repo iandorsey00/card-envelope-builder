@@ -29,7 +29,7 @@ public enum Artwork {
     }
 
     private static func defaultTextBoxes(_ design: Design, _ surface: Surface) -> [TextBox] {
-        if design.layoutChoice == .archive {
+        if surface == .envelope ? design.envelopeLayoutChoice == .centered : design.layoutChoice == .archive {
             return centeredTextBoxes(design, surface)
         }
         switch surface {
@@ -58,6 +58,7 @@ public enum Artwork {
                 TextBox(id: .recipient, name: "Delivery address", value: design.recipient,
                         bounds: CGRect(x: 263, y: 71, width: 312, height: 165), font: "Helvetica Neue", size: 18, centered: false)
             ]
+        case .envelopeBack: return []
         }
     }
 
@@ -85,6 +86,7 @@ public enum Artwork {
                 TextBox(id: .recipient, name: "Recipient name", value: design.recipient, bounds: CGRect(x: 36, y: 168, width: 576, height: 96),
                         font: font, size: 52, baseline: 202)
             ]
+        case .envelopeBack: return []
         }
     }
 
@@ -131,6 +133,9 @@ public enum Artwork {
     }
 
     static func canvasOffset(for object: CanvasObjectID, in design: Design, on surface: Surface) -> CanvasOffset? {
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            return EnvelopeArtwork.offset(object, design: design, on: surface)
+        }
         if (object == .photo && surface == .outside) || (object == .insidePhoto && surface == .inside) {
             return design.offset(for: object, frame: defaultPhotoFrame(design, on: surface), on: surface)
         }
@@ -158,10 +163,13 @@ public enum Artwork {
 
     public static func canvasObjects(_ design: Design, on surface: Surface) -> [CanvasObject] {
         if let sheet = design.placedCard?.sheet(surface) { return PlacedCardRenderer.canvasObjects(sheet) }
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            return EnvelopeArtwork.objects(design, on: surface)
+        }
         let height = surface.size.height
         var objects: [CanvasObject] = []
         let photo = surface == .inside ? design.insidePhoto : design.photo
-        if surface != .envelope, photo != nil {
+        if !surface.isEnvelope, photo != nil {
             objects.append(CanvasObject(id: surface == .inside ? .insidePhoto : .photo,
                                         frame: topLeft(photoFrame(design, on: surface), height: height)))
         }
@@ -189,6 +197,9 @@ public enum Artwork {
     public static func overflowingFields(_ design: Design, on surface: Surface) -> [String] {
         if let sheet = design.placedCard?.sheet(surface) { return PlacedCardRenderer.overflow(sheet) }
         guard !requiresArchiveFont(design, on: surface) else { return [] }
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            return EnvelopeArtwork.problems(design, on: surface)
+        }
         return textBoxes(design, surface).compactMap { box in
             let count = box.value.utf16.count
             guard count > 0 else { return nil }
@@ -203,7 +214,11 @@ public enum Artwork {
 
     public static func requiresArchiveFont(_ design: Design, on surface: Surface) -> Bool {
         if let sheet = design.placedCard?.sheet(surface) { return PlacedCardRenderer.missingFont(sheet) != nil }
-        return design.layoutChoice == .archive && !design.typefaceChoice.isAvailable &&
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            return EnvelopeArtwork.hasText(design, on: surface) && !design.envelopeTypefaceChoice.isAvailable
+        }
+        let centered = surface == .envelope ? design.envelopeLayoutChoice == .centered : design.layoutChoice == .archive
+        return centered && !design.typefaceChoice.isAvailable &&
             textBoxes(design, surface).contains { !$0.value.isEmpty }
     }
 
@@ -218,7 +233,7 @@ public enum Artwork {
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(origin: .zero, size: size))
 
-        if surface != .envelope {
+        if !surface.isEnvelope {
             let photo = surface == .inside ? design.insidePhoto : design.photo
             if let photo, let source = CGImageSourceCreateWithData(photo as CFData, nil),
                let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
@@ -229,8 +244,11 @@ public enum Artwork {
         }
 
         context.textMatrix = .identity
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            EnvelopeArtwork.draw(design, on: surface, context: context)
+        }
         let missingArchiveFont = requiresArchiveFont(design, on: surface)
-        for box in textBoxes(design, surface) where !box.value.isEmpty {
+        for box in textBoxes(design, surface) where !box.value.isEmpty && !EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
             if missingArchiveFont {
                 context.setStrokeColor(CGColor(gray: 0.45, alpha: 1))
                 context.setLineWidth(1)
@@ -253,7 +271,7 @@ public enum Artwork {
             context.setLineWidth(0.8)
             context.setLineDash(phase: 0, lengths: [4, 5])
             context.stroke(CGRect(x: 24, y: 24, width: size.width - 48, height: size.height - 48))
-            if surface != .envelope && design.layoutChoice == .folded {
+            if !surface.isEnvelope && design.layoutChoice == .folded {
                 context.move(to: CGPoint(x: size.width / 2, y: 0))
                 context.addLine(to: CGPoint(x: size.width / 2, y: size.height))
                 context.strokePath()
@@ -296,7 +314,7 @@ public enum Artwork {
             throw BuilderError("Export card and envelope artwork as separate PDFs.")
         }
         if let card = design.placedCard {
-            guard !surfaces.contains(.envelope) else { throw BuilderError("This project contains card artwork only.") }
+            guard !surfaces.contains(where: \.isEnvelope) else { throw BuilderError("This project contains card artwork only.") }
             try card.validate()
         }
         for surface in surfaces {
@@ -304,10 +322,16 @@ public enum Artwork {
                 if let sheet = design.placedCard?.sheet(surface), let font = PlacedCardRenderer.missingFont(sheet) {
                     throw BuilderError("\(font) must be available in macOS to export this card.")
                 }
+                if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+                    _ = try design.envelopeTypefaceChoice.resolve()
+                }
                 throw BuilderError("\(design.typefaceChoice.title) is unavailable. Choose an available typeface in Artwork before exporting.")
             }
             let issues = overflowingFields(design, on: surface)
             guard issues.isEmpty else {
+                if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+                    throw BuilderError(issues.joined(separator: " "))
+                }
                 throw BuilderError("Shorten the following text to fit \(surface.title.lowercased()): \(issues.joined(separator: ", ")).")
             }
         }

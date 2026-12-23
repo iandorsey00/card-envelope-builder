@@ -50,4 +50,6 @@ jobs:
           name="Card-Envelope-Builder-${RELEASE_TAG#v}-macOS.zip"
           gh run download "$BUILD_RUN" --name Card-Envelope-Builder-macOS --dir "$RUNNER_TEMP/release"
           printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/release/$name" | sha256sum --check
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/release/$name"
+          cd "$RUNNER_TEMP/release"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$name" > SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" "$name" SHA256SUMS.txt

@@ -2,6 +2,19 @@ import CoreGraphics
 import CoreText
 import Foundation
 
+public enum EnvelopeSides: String, CaseIterable, Identifiable {
+    case front, back, both
+
+    public var id: Self { self }
+    public var title: String {
+        switch self {
+        case .front: return "Front only"
+        case .back: return "Back only"
+        case .both: return "Front and back"
+        }
+    }
+}
+
 public struct EnvelopeBatch: Decodable {
     struct Inscription: Decodable {
         let occasion: String
@@ -11,37 +24,50 @@ public struct EnvelopeBatch: Decodable {
     public struct Sheet: Equatable {
         public let number: Int
         public let isBack: Bool
+        public var surface: Surface { isBack ? .envelopeBack : .envelope }
     }
 
     static let maximumBytes = 256_000
-    private static let lineSpacing: CGFloat = 25
-    private static let margin: CGFloat = 36
-    private static let deliveryArea = CGRect(x: 36, y: 45, width: 576, height: 153)
-
     private let schemaVersion: Int
     public let sender: [String]
     public let recipients: [[String]]
     private let back: Inscription?
+    private var document: Design?
+
+    private enum CodingKeys: String, CodingKey { case schemaVersion, sender, recipients, back }
+
+    public init(design: Design) {
+        schemaVersion = 1
+        sender = Self.lines(design.sender)
+        recipients = [Self.lines(design.recipient)] + (design.additionalRecipients ?? []).map(\.lines)
+        back = design.hasBackInscription ? Inscription(occasion: design.occasion, year: design.date) : nil
+        document = design
+    }
 
     public init(sender: PostalAddress, recipients: [PostalAddress],
                 occasion: String? = nil, year: String? = nil) throws {
-        guard !recipients.isEmpty else { throw BuilderError("Choose at least one delivery address.") }
+        guard let first = recipients.first else { throw BuilderError("Choose at least one delivery address.") }
+        var design = Design.newProject()
+        design.sender = sender.text
+        design.recipient = first.text
+        design.additionalRecipients = Array(recipients.dropFirst())
         if let occasion, let year, PostalAddress.isValidLine(occasion), PostalAddress.isValidLine(year) {
-            back = Inscription(occasion: occasion, year: year)
-        } else if occasion == nil && year == nil {
-            back = nil
-        } else {
+            design.occasion = occasion
+            design.date = year
+        } else if occasion != nil || year != nil {
             throw BuilderError("Enter one line each for the back inscription and year.")
         }
-        schemaVersion = 1
-        self.sender = sender.lines
-        self.recipients = recipients.map(\.lines)
+        self.init(design: design)
     }
 
-    public var sheets: [Sheet] {
-        let fronts = recipients.indices.map { Sheet(number: $0 + 1, isBack: false) }
-        guard back != nil else { return fronts }
-        return fronts + recipients.indices.map { Sheet(number: $0 + 1, isBack: true) }
+    public var hasBack: Bool { back != nil }
+    public var preferredTypeface: EnvelopeTypeface? { document?.envelopeTypefaceChoice }
+    public var sheets: [Sheet] { sheets(for: hasBack ? .both : .front) }
+
+    public func sheets(for sides: EnvelopeSides) -> [Sheet] {
+        let fronts = sides == .back ? [] : recipients.indices.map { Sheet(number: $0 + 1, isBack: false) }
+        let backs = sides == .front ? [] : recipients.indices.map { Sheet(number: $0 + 1, isBack: true) }
+        return fronts + backs
     }
 
     public static func load(_ url: URL) throws -> Self {
@@ -66,91 +92,35 @@ public struct EnvelopeBatch: Decodable {
         return batch
     }
 
+    private static func lines(_ text: String) -> [String] {
+        text.isEmpty ? [] : text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+    }
+
     public func pdf(for sheet: Sheet, typeface: EnvelopeTypeface) throws -> Data {
         guard recipients.indices.contains(sheet.number - 1) else { throw BuilderError("Choose an envelope from this batch.") }
-        let fonts = try typeface.resolve()
-        var page = CGRect(origin: .zero, size: Surface.envelope.size)
-        let inset = page.insetBy(dx: Self.margin, dy: Self.margin)
-        let bytes = NSMutableData()
-        guard let consumer = CGDataConsumer(data: bytes as CFMutableData),
-              let context = CGContext(consumer: consumer, mediaBox: &page, nil) else {
-            throw BuilderError("The envelope proof couldn’t be created.")
-        }
-        do {
-            context.beginPDFPage(nil)
-            defer {
-                context.endPDFPage()
-                context.closePDF()
+        var design = document ?? Design.newProject()
+        design.envelopeTypefaceChoice = typeface
+        design.sender = sender.joined(separator: "\n")
+        let address = recipients[sheet.number - 1]
+        design.recipient = (design.envelopeLayoutChoice == .centered && sheet.number > 1
+                            ? Array(address.prefix(1)) : address).joined(separator: "\n")
+        design.occasion = back?.occasion ?? ""
+        design.date = back?.year ?? ""
+        if sheet.isBack {
+            guard hasBack else { throw BuilderError("Enter an occasion and date in the envelope back.") }
+            guard PostalAddress.isValidLine(design.occasion), PostalAddress.isValidLine(design.date) else {
+                throw BuilderError("Enter one line each for the back inscription and date.")
             }
-            context.textMatrix = .identity
-            if sheet.isBack {
-                guard let back else { throw BuilderError("This batch has no back inscription.") }
-                let inscription = NSMutableAttributedString(attributedString: Self.text(back.occasion + " ", font: fonts.bold))
-                inscription.append(Self.text(back.year, font: fonts.regular))
-                let line = CTLineCreateWithAttributedString(inscription)
-                let bounds = Self.inkBounds(line)
-                let origin = CGPoint(x: inset.minX - bounds.minX, y: inset.minY - bounds.minY)
-                try Self.draw(line, at: origin, inside: inset, label: "Back inscription", fonts: fonts, in: context)
-            } else {
-                let lines = Self.lines(sender, fonts: fonts)
-                let bounds = lines.enumerated().reduce(CGRect.null) { bounds, row in
-                    bounds.union(Self.inkBounds(row.element).offsetBy(dx: 0, dy: -CGFloat(row.offset) * Self.lineSpacing))
-                }
-                let origin = CGPoint(x: inset.minX - bounds.minX, y: inset.maxY - bounds.maxY)
-                try Self.draw(lines, at: origin, inside: inset, label: "Return address", fonts: fonts, in: context)
-                try Self.draw(Self.lines(recipients[sheet.number - 1], fonts: fonts), at: CGPoint(x: 234, y: 176.12),
-                              inside: Self.deliveryArea, label: "Delivery address", fonts: fonts, in: context)
+        } else if design.envelopeLayoutChoice == .approved {
+            guard PostalAddress.isValid(sender), PostalAddress.isValid(address) else {
+                throw BuilderError("Enter a name and two to four lines for each address.")
             }
         }
-        return bytes as Data
-    }
-
-    private static func text(_ value: String, font: CTFont) -> NSAttributedString {
-        NSAttributedString(string: value, attributes: [
-            NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): Ink.charcoal.color
-        ])
-    }
-
-    private static func lines(_ address: [String], fonts: EnvelopeTypeface.Fonts) -> [CTLine] {
-        address.enumerated().map { index, value in
-            CTLineCreateWithAttributedString(text(value, font: index == 0 ? fonts.bold : fonts.regular))
-        }
-    }
-
-    private static func inkBounds(_ line: CTLine) -> CGRect {
-        CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-    }
-
-    private static func draw(_ lines: [CTLine], at origin: CGPoint, inside bounds: CGRect, label: String,
-                             fonts: EnvelopeTypeface.Fonts, in context: CGContext) throws {
-        for (index, line) in lines.enumerated() {
-            let point = CGPoint(x: origin.x, y: origin.y - CGFloat(index) * lineSpacing)
-            try draw(line, at: point, inside: bounds, label: "\(label), line \(index + 1)", fonts: fonts, in: context)
-        }
-    }
-
-    private static func draw(_ line: CTLine, at point: CGPoint, inside area: CGRect, label: String,
-                             fonts: EnvelopeTypeface.Fonts, in context: CGContext) throws {
-        let bounds = inkBounds(line).offsetBy(dx: point.x, dy: point.y)
-        guard !bounds.isEmpty, area.contains(bounds) else {
-            throw BuilderError("\(label) doesn’t fit. Shorten the text and prepare the batch again.")
-        }
-        let names = [CTFontCopyPostScriptName(fonts.bold) as String, CTFontCopyPostScriptName(fonts.regular) as String]
-        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-            let font = (CTRunGetAttributes(run) as NSDictionary)[kCTFontAttributeName] as! CTFont
-            var glyphs = [CGGlyph](repeating: 0, count: CTRunGetGlyphCount(run))
-            CTRunGetGlyphs(run, CFRangeMake(0, 0), &glyphs)
-            guard names.contains(CTFontCopyPostScriptName(font) as String), !glyphs.contains(0) else {
-                throw BuilderError("\(label) contains a character unavailable in the selected typeface.")
-            }
-        }
-        context.textPosition = point
-        CTLineDraw(line, context)
+        return try Artwork.pdf(design, surfaces: [sheet.surface])
     }
 }
 
-public enum EnvelopeTypeface: String, CaseIterable, Identifiable {
+public enum EnvelopeTypeface: String, Codable, CaseIterable, Identifiable {
     case helveticaNow, helveticaNeue
 
     struct Fonts {

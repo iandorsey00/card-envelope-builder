@@ -4,22 +4,25 @@ import CoreGraphics
 #endif
 
 public enum Surface: String, CaseIterable, Identifiable {
-    case outside, inside, envelope
+    case outside, inside, envelope, envelopeBack
 
     public var id: Self { self }
     public var title: String {
         switch self {
         case .outside: return "Card outside"
         case .inside: return "Card inside"
-        case .envelope: return "Envelope"
+        case .envelope: return "Envelope front"
+        case .envelopeBack: return "Envelope back"
         }
     }
 
+    public var isEnvelope: Bool { self == .envelope || self == .envelopeBack }
+
     public var size: CGSize {
-        self == .envelope ? CGSize(width: 648, height: 432) : CGSize(width: 792, height: 612)
+        isEnvelope ? CGSize(width: 648, height: 432) : CGSize(width: 792, height: 612)
     }
 
-    public var sizeLabel: String { self == .envelope ? "9 × 6 in" : "11 × 8½ in" }
+    public var sizeLabel: String { isEnvelope ? "9 × 6 in" : "11 × 8½ in" }
 }
 
 public enum RulerUnit: String, CaseIterable, Identifiable {
@@ -69,15 +72,17 @@ public enum GuideAxis: String, Codable, CaseIterable, Identifiable {
 }
 
 public enum GuideScope: String, Codable, CaseIterable, Identifiable {
-    case bothCardSides, outside, inside, envelope
+    case bothCardSides, bothEnvelopeSides, outside, inside, envelope, envelopeBack
 
     public var id: Self { self }
     public var title: String {
         switch self {
         case .bothCardSides: return "Both card sides"
+        case .bothEnvelopeSides: return "Both envelope sides"
         case .outside: return Surface.outside.title
         case .inside: return Surface.inside.title
         case .envelope: return Surface.envelope.title
+        case .envelopeBack: return Surface.envelopeBack.title
         }
     }
 
@@ -86,11 +91,13 @@ public enum GuideScope: String, Codable, CaseIterable, Identifiable {
         case .outside: self = .outside
         case .inside: self = .inside
         case .envelope: self = .envelope
+        case .envelopeBack: self = .envelopeBack
         }
     }
 
     public func includes(_ surface: Surface) -> Bool {
-        self == GuideScope(surface) || (self == .bothCardSides && surface != .envelope)
+        self == GuideScope(surface) || (self == .bothCardSides && !surface.isEnvelope)
+            || (self == .bothEnvelopeSides && surface.isEnvelope)
     }
 
     public var surfaces: [Surface] { Surface.allCases.filter(includes) }
@@ -120,7 +127,7 @@ public struct SheetGuide: Codable, Equatable, Identifiable {
 
 public enum CanvasObjectID: String, Codable, CaseIterable, Identifiable {
     case headline, subtitle, backNote, message, closing, sender, recipient, photo, insidePhoto
-    case artwork, greeting, label, qr
+    case artwork, greeting, label, qr, inscription
 
     public var id: Self { self }
     public var title: String {
@@ -137,6 +144,7 @@ public enum CanvasObjectID: String, Codable, CaseIterable, Identifiable {
         case .greeting: return "Greeting"
         case .label: return "Knockout label"
         case .qr: return "QR code"
+        case .inscription: return "Back inscription"
         }
     }
 
@@ -217,9 +225,8 @@ public struct CanvasSnapResult {
 public enum CanvasAlignment {
     private static let screenTolerance = 6.0
 
-    public static func sheetLines(on surface: Surface, foldX: Double?) -> [CanvasSnapLine] {
+    public static func sheetLines(on surface: Surface, foldX: Double?, margin: Double = 24) -> [CanvasSnapLine] {
         let size = surface.size
-        let margin = 24.0
         let fold = foldX.flatMap { (0...size.width).contains($0) ? $0 : nil }
         let centers: [Double] = fold.map { [$0 / 2, ($0 + Double(size.width)) / 2] } ?? [Double(size.width) / 2]
         var lines: [CanvasSnapLine] = [
@@ -234,10 +241,10 @@ public enum CanvasAlignment {
         return lines
     }
 
-    public static func targets(on surface: Surface, foldX: Double?, guides: [SheetGuide]) -> [CanvasSnapLine] {
+    public static func targets(on surface: Surface, foldX: Double?, guides: [SheetGuide], margin: Double = 24) -> [CanvasSnapLine] {
         guides.filter { $0.scope.includes(surface) }.map {
             .init(axis: $0.axis, position: $0.position, kind: .guide)
-        } + sheetLines(on: surface, foldX: foldX)
+        } + sheetLines(on: surface, foldX: foldX, margin: margin)
     }
 
     public static func guidePosition(_ proposed: Double, axis: GuideAxis, surface: Surface, scale: Double,

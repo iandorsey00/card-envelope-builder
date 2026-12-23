@@ -19,11 +19,12 @@ public enum PrintPreset: String, CaseIterable, Identifiable {
     }
 
     public static func available(for surface: Surface) -> [Self] {
-        surface == .envelope ? [.envelope, .envelopeCassette] : [.letter, .cardstockRear, .cardstock]
+        if surface == .envelopeBack { return [.envelope] }
+        return surface == .envelope ? [.envelope, .envelopeCassette] : [.letter, .cardstockRear, .cardstock]
     }
 
     public static func defaultPreset(for surface: Surface) -> Self {
-        surface == .envelope ? .envelope : .letter
+        surface.isEnvelope ? .envelope : .letter
     }
 
     public var isPlainPaper: Bool { self == .letter }
@@ -51,6 +52,17 @@ public struct PrintPlan {
         guard PrintPreset.available(for: surface).contains(preset) else {
             throw BuilderError("Choose a print profile for the selected sheet size.")
         }
+        if EnvelopeArtwork.usesApprovedLayout(design, on: surface) {
+            let required: PrintPreset = surface == .envelopeBack ? .envelope : .envelopeCassette
+            guard preset == required, !reloadAfterInterior else {
+                throw BuilderError("Use Cassette 2 for envelope fronts and the rear top feeder for backs.")
+            }
+            let batch = EnvelopeBatch(design: design)
+            let sheet = EnvelopeBatch.Sheet(number: 1, isBack: surface == .envelopeBack)
+            try self.init(envelope: batch, sheet: sheet, typeface: design.envelopeTypefaceChoice,
+                          queueName: queueName, profiles: profiles)
+            return
+        }
         let profileURL = profiles.appendingPathComponent(preset.rawValue).appendingPathExtension("json")
         let profile = try PrintProfile.load(profileURL)
         let guide = try PaperLoadingGuide(surface: surface, profile: profile, reloadAfterInterior: reloadAfterInterior)
@@ -65,8 +77,9 @@ public struct PrintPlan {
         let profileURL = profiles.appendingPathComponent(preset.rawValue).appendingPathExtension("json")
         let profile = try PrintProfile.load(profileURL)
         guard profile.paper == .envelope6x9, profile.feed == (sheet.isBack ? .rear : .cassette2),
-              profile.thickPaper, profile.offsetXPoints == 0, profile.offsetYPoints == 0 else {
-            throw BuilderError("The batch needs the original 6 × 9 envelope profile for this feed.")
+              profile.mediaType == "envelope", profile.thickPaper, profile.offsetXPoints == 0, profile.offsetYPoints == 0,
+              profile.scaleCompensation == nil else {
+            throw BuilderError("Choose the validated 6 × 9 envelope profile for this feed.")
         }
         let guide = sheet.isBack ? .envelopeBack : try PaperLoadingGuide(surface: .envelope, profile: profile, reloadAfterInterior: false)
         let queue = try CUPSQueue(queueName)
@@ -114,7 +127,7 @@ public struct PrintPlan {
     }
 
     public func submitEnvelope(client: CUPSClient = CUPSClient(), confirm: () -> Bool) throws -> Int {
-        guard style == .highQualityMonochrome else { throw BuilderError("Choose an envelope batch sheet to print.") }
+        guard style == .highQualityMonochrome else { throw BuilderError("Choose an envelope side to print.") }
         let directory = try Self.makeScratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let pdf = directory.appendingPathComponent("prepared.pdf")
