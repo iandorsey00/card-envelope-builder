@@ -42,6 +42,10 @@ public struct PaperLoadingGuide: Equatable {
     public var artworkRotation: Int { layout == .cardReload ? 270 : 90 }
     public var faceDown: Bool { feed == .cassette2 }
 
+    public var turnsEnvelopeBeforeLoading: Bool {
+        feed == .rear && (layout == .envelopeFront || layout == .envelopeBack)
+    }
+
     public var sourceName: String {
         switch feed {
         case .rear: return "Rear top feeder"

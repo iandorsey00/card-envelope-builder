@@ -43,6 +43,7 @@ final class UnifiedEnvelopeTests: XCTestCase {
             XCTAssertEqual(individualPlan.ticket, batchPlan.ticket)
             XCTAssertEqual(batchPlan.loadingGuide.feed, sheet.isBack ? .rear : .cassette2)
             XCTAssertEqual(batchPlan.loadingGuide.faceLabel, sheet.isBack ? "Flap side up" : "Address side down")
+            XCTAssertEqual(batchPlan.loadingGuide.turnsEnvelopeBeforeLoading, sheet.isBack)
             XCTAssertTrue(batchPlan.ticket.contains("media-type envelope"))
             XCTAssertTrue(batchPlan.ticket.contains("sides one-sided"))
             XCTAssertTrue(batchPlan.ticket.contains("print-scaling none"))

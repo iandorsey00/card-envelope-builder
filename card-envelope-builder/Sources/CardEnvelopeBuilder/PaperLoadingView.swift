@@ -9,6 +9,8 @@ struct PaperLoadingView: View {
     @State private var playback = 0
     @State private var offset: CGFloat = 0
     @State private var turn: Double = 0
+    @State private var envelopeTurn: Double = 0
+    @State private var showingEnvelopeStart = false
     @State private var showingInterior = false
 
     var body: some View {
@@ -51,6 +53,7 @@ struct PaperLoadingView: View {
             VStack(spacing: 4) {
                 Capsule().fill(WorkspaceColor.muted).frame(width: 93, height: 3)
                 sheet
+                    .rotationEffect(.degrees(envelopeTurn))
                     .rotation3DEffect(.degrees(turn), axis: (x: 1, y: 0, z: 0), perspective: 0.28)
                     .offset(y: offset)
             }
@@ -60,6 +63,8 @@ struct PaperLoadingView: View {
                 if showingInterior {
                     Text("Top of design on your right").font(WorkspaceType.secondary)
                     Text("Track the bottom edge").font(WorkspaceType.secondary)
+                } else if showingEnvelopeStart {
+                    Label("Track the left short edge", systemImage: "arrow.left").font(WorkspaceType.secondary)
                 } else {
                     Label("Feed this edge first", systemImage: "arrow.up").font(WorkspaceType.secondary)
                 }
@@ -123,7 +128,18 @@ struct PaperLoadingView: View {
         offset = 16
         showingInterior = guide.layout == .cardReload
         do {
-            if showingInterior {
+            if guide.turnsEnvelopeBeforeLoading {
+                // The portrait diagram has its hinge on the right and leading edge at the top.
+                // Rotate it back to the landscape starting position, then show the clockwise turn.
+                envelopeTurn = -90
+                showingEnvelopeStart = true
+                try await Task.sleep(nanoseconds: 650_000_000)
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.45)) { envelopeTurn = 0 }
+                try await Task.sleep(nanoseconds: 450_000_000)
+                guard !reduceMotion else { return }
+                showingEnvelopeStart = false
+            } else if showingInterior {
                 try await Task.sleep(nanoseconds: 750_000_000)
                 guard !reduceMotion else { return }
                 withAnimation(.easeIn(duration: 0.28)) { turn = 90 }
@@ -142,6 +158,8 @@ struct PaperLoadingView: View {
     private func reset() {
         offset = 0
         turn = 0
+        envelopeTurn = 0
+        showingEnvelopeStart = false
         showingInterior = false
     }
 }

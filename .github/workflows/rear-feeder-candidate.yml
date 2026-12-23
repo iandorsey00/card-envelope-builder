@@ -1,0 +1,100 @@
+name: Rear feeder animation candidate
+
+on:
+  push:
+    branches: [codex/rear-feeder-animation]
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['27.3']
+    name: macOS SDK ${{ matrix.version }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.version }}.app/Contents/Developer
+      EXPECTED_SDK: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Confirm the SDK and source
+        run: |
+          git rev-parse HEAD
+          xcodebuild -version
+          SDK=$(xcrun --sdk macosx --show-sdk-version)
+          printf 'macOS SDK %s\n' "$SDK"
+          [[ "$SDK" == "$EXPECTED_SDK" || "$SDK" == "$EXPECTED_SDK.0" ]]
+      - name: Builder tests
+        run: swift test --package-path card-envelope-builder
+      - name: ET-8550 printing tests
+        if: ${{ !cancelled() }}
+        run: swift test --package-path et8550-printing
+      - name: Build and verify the universal app
+        if: ${{ !cancelled() }}
+        run: |
+          binaries=()
+          sdk_path=$(xcrun --sdk macosx --show-sdk-path)
+          for architecture in arm64 x86_64; do
+            args=(--package-path card-envelope-builder --configuration release
+                  --scratch-path "$RUNNER_TEMP/swift-$architecture"
+                  --build-system native --sdk "$sdk_path" --triple "$architecture-apple-macosx13.0")
+            swift build "${args[@]}"
+            binaries+=("$(swift build "${args[@]}" --show-bin-path)/card-envelope-builder")
+          done
+          binary="$RUNNER_TEMP/card-envelope-builder"
+          xcrun lipo -create "${binaries[@]}" -output "$binary"
+          python3 - "$binary" "$EXPECTED_SDK" <<'PYTHON'
+          import struct
+          import sys
+          from pathlib import Path
+          binary = Path(sys.argv[1]).read_bytes()
+          expected = tuple(map(int, sys.argv[2].split(".")))
+          magic, count = struct.unpack_from(">II", binary)
+          assert magic in {0xcafebabe, 0xcafebabf} and count == 2
+          architectures = {0x1000007: "x86_64", 0x100000c: "arm64"}
+          seen = set()
+          for i in range(count):
+              if magic == 0xcafebabe:
+                  cpu, _, offset, _, _ = struct.unpack_from(">IIIII", binary, 8 + 20 * i)
+              else:
+                  cpu, _, offset, _, _, _ = struct.unpack_from(">IIQQII", binary, 8 + 32 * i)
+              arch = architectures[cpu]
+              seen.add(arch)
+              commands, = struct.unpack_from("<I", binary, offset + 16)
+              offset += 32
+              for _ in range(commands):
+                  command, size = struct.unpack_from("<II", binary, offset)
+                  if command == 0x32:  # LC_BUILD_VERSION
+                      _, _, platform, minimum, sdk, _ = struct.unpack_from("<6I", binary, offset)
+                      assert platform == 1  # macOS
+                      components = lambda n: (n >> 16, (n >> 8) & 255, n & 255)
+                      print(f"{arch}: macOS SDK {components(sdk)}, deployment target {components(minimum)}", flush=True)
+                      assert components(sdk) == (*expected, 0)
+                      assert components(minimum) == (13, 0, 0)
+                      break
+                  offset += size
+              else:
+                  raise AssertionError(f"{arch}: missing LC_BUILD_VERSION")
+          assert seen == set(architectures.values())
+          PYTHON
+          app="$RUNNER_TEMP/Card & Envelope Builder.app"
+          CARD_ENVELOPE_BINARY="$binary" ./card-envelope-builder/build-app.sh "$app"
+          /usr/bin/codesign --verify --deep --strict --all-architectures "$app"
+          zip="$RUNNER_TEMP/Card-Envelope-Builder-0.8.0-build9-macOS.zip"
+          CARD_ENVELOPE_BINARY="$binary" ./card-envelope-builder/build-app.sh "$zip"
+          bash card-envelope-builder/Tests/update-app-tests.sh "$zip"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "$(basename "$zip")" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Card-Envelope-Builder-rear-feeder-candidate
+          path: |
+            ${{ runner.temp }}/Card-Envelope-Builder-0.8.0-build9-macOS.zip
+            ${{ runner.temp }}/SHA256SUMS.txt
+          if-no-files-found: error
