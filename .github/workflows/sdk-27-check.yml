@@ -39,9 +39,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           binaries=()
+          sdk_path=$(xcrun --sdk macosx --show-sdk-path)
           for architecture in arm64 x86_64; do
             args=(--package-path card-envelope-builder --configuration release
-                  --scratch-path "$RUNNER_TEMP/swift-$architecture" --arch "$architecture")
+                  --scratch-path "$RUNNER_TEMP/swift-$architecture"
+                  --build-system native --sdk "$sdk_path" --triple "$architecture-apple-macosx13.0")
             swift build "${args[@]}"
             binaries+=("$(swift build "${args[@]}" --show-bin-path)/card-envelope-builder")
           done
