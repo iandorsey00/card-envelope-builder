@@ -1,0 +1,56 @@
+name: Card & Envelope Builder SDK 27 compatibility
+
+on:
+  push:
+    branches: [codex/sdk-27-check]
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['27.2', '27.3']
+    name: macOS SDK ${{ matrix.version }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.version }}.app/Contents/Developer
+      EXPECTED_SDK: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Confirm the SDK and source
+        run: |
+          git diff --exit-code db9f7d7428898217569b4920f3d549ae69dff11b HEAD -- card-envelope-builder et8550-printing update-app.sh
+          xcodebuild -version
+          SDK=$(xcrun --sdk macosx --show-sdk-version)
+          printf 'macOS SDK %s\n' "$SDK"
+          [[ "$SDK" == "$EXPECTED_SDK" || "$SDK" == "$EXPECTED_SDK.0" ]]
+      - name: Builder tests
+        run: swift test --package-path card-envelope-builder
+      - name: ET-8550 printing tests
+        if: ${{ !cancelled() }}
+        run: swift test --package-path et8550-printing
+      - name: Build and verify the universal app
+        if: ${{ !cancelled() }}
+        run: |
+          binaries=()
+          for architecture in arm64 x86_64; do
+            args=(--package-path card-envelope-builder --configuration release
+                  --scratch-path "$RUNNER_TEMP/swift-$architecture" --arch "$architecture")
+            swift build "${args[@]}"
+            binaries+=("$(swift build "${args[@]}" --show-bin-path)/card-envelope-builder")
+          done
+          binary="$RUNNER_TEMP/card-envelope-builder"
+          xcrun lipo -create "${binaries[@]}" -output "$binary"
+          xcrun lipo "$binary" -verify_arch arm64 x86_64
+          for architecture in arm64 x86_64; do
+            xcrun vtool -arch "$architecture" -show-build "$binary" | tee "$RUNNER_TEMP/sdk-$architecture.txt"
+            grep -Eq "^[[:space:]]*sdk[[:space:]]+${EXPECTED_SDK//./[.]}([.]0)?$" "$RUNNER_TEMP/sdk-$architecture.txt"
+            grep -Eq '^[[:space:]]*minos[[:space:]]+13[.]0([.]0)?$' "$RUNNER_TEMP/sdk-$architecture.txt"
+          done
+          app="$RUNNER_TEMP/Card & Envelope Builder.app"
+          CARD_ENVELOPE_BINARY="$binary" ./card-envelope-builder/build-app.sh "$app"
+          /usr/bin/codesign --verify --deep --strict --all-architectures "$app"
