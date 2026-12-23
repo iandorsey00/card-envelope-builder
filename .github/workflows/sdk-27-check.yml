@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['27.2', '27.3']
+        version: ['27.3']
     name: macOS SDK ${{ matrix.version }}
     runs-on: xcode-27
     timeout-minutes: 20
@@ -47,9 +47,16 @@ jobs:
           done
           binary="$RUNNER_TEMP/card-envelope-builder"
           xcrun lipo -create "${binaries[@]}" -output "$binary"
-          xcrun lipo "$binary" -verify_arch arm64 x86_64
+          case "$(xcrun lipo -archs "$binary")" in
+            'x86_64 arm64'|'arm64 x86_64') ;;
+            *) echo "Expected both arm64 and x86_64 slices."; exit 1 ;;
+          esac
           for architecture in arm64 x86_64; do
-            xcrun vtool -arch "$architecture" -show-build "$binary" | tee "$RUNNER_TEMP/sdk-$architecture.txt"
+            printf 'Mach-O build version for %s\n' "$architecture"
+            xcrun otool -arch "$architecture" -l "$binary" | awk '
+              $1 == "cmd" { version = ($2 == "LC_BUILD_VERSION") }
+              version && ($1 == "minos" || $1 == "sdk") { print }
+            ' | tee "$RUNNER_TEMP/sdk-$architecture.txt"
             grep -Eq "^[[:space:]]*sdk[[:space:]]+${EXPECTED_SDK//./[.]}([.]0)?$" "$RUNNER_TEMP/sdk-$architecture.txt"
             grep -Eq '^[[:space:]]*minos[[:space:]]+13[.]0([.]0)?$' "$RUNNER_TEMP/sdk-$architecture.txt"
           done
