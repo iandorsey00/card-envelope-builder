@@ -298,10 +298,16 @@ struct Workspace: View {
                         Button("Remove Additional Recipients") { document.design.additionalRecipients = nil }
                     }
                 case .envelopeBack:
-                    TextField("Occasion", text: $document.design.occasion)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Date", text: $document.design.date)
-                        .textFieldStyle(.roundedBorder)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Occasion").font(WorkspaceType.label)
+                        TextField("Occasion", text: $document.design.occasion)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Date").font(WorkspaceType.label)
+                        TextField("Date", text: $document.design.date)
+                            .textFieldStyle(.roundedBorder)
+                    }
                 }
                 if !selected.isEnvelope || (selected == .envelope && document.design.envelopeLayoutChoice != .approved) {
                     inkPicker

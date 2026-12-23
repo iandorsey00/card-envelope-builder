@@ -190,7 +190,9 @@ public struct Design: Codable {
         try validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(self)
+        let data = try encoder.encode(self)
+        guard data.count <= Self.maximumFileBytes else { throw BuilderError("This project exceeds the 24 MB file limit.") }
+        return data
     }
 
     private func validate() throws {

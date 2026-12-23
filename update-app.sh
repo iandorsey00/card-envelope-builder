@@ -100,6 +100,7 @@ check_archive() {
     local zip=$1 manifest=$2 entry
     /usr/bin/unzip -tqq "$zip" || return 1
     /usr/bin/unzip -Z -1 "$zip" > "$manifest" || return 1
+    [[ -z $(LC_ALL=C /usr/bin/sort "$manifest" | /usr/bin/uniq -d) ]] || return 1
     while IFS= read -r entry; do
         case "$entry" in
             "$app_name/"*|"Pine and Finch.cardenv") ;;
@@ -256,7 +257,11 @@ main() {
                 esac
                 shift 2 ;;
             --relaunch) relaunch=yes; shift ;;
-            --temporary-helper) disposable=$0; shift ;;
+            --temporary-helper)
+                [[ $(/usr/bin/basename "$0") =~ ^card-envelope-update-[A-Fa-f0-9-]{36}\.sh$ ]] ||
+                    fail "The helper is not a temporary updater copy."
+                disposable=$0
+                shift ;;
             -h|--help)
                 printf '%s\n' 'Usage: update-app.sh [--app /path/to/App.app] [--build-from /path/to/checkout | --rollback /path/to/rollback.app]'
                 return 0 ;;
