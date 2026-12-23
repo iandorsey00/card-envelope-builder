@@ -47,19 +47,40 @@ jobs:
           done
           binary="$RUNNER_TEMP/card-envelope-builder"
           xcrun lipo -create "${binaries[@]}" -output "$binary"
-          case "$(xcrun lipo -archs "$binary")" in
-            'x86_64 arm64'|'arm64 x86_64') ;;
-            *) echo "Expected both arm64 and x86_64 slices."; exit 1 ;;
-          esac
-          for architecture in arm64 x86_64; do
-            printf 'Mach-O build version for %s\n' "$architecture"
-            xcrun otool -arch "$architecture" -l "$binary" | awk '
-              $1 == "cmd" { version = ($2 == "LC_BUILD_VERSION") }
-              version && ($1 == "minos" || $1 == "sdk") { print }
-            ' | tee "$RUNNER_TEMP/sdk-$architecture.txt"
-            grep -Eq "^[[:space:]]*sdk[[:space:]]+${EXPECTED_SDK//./[.]}([.]0)?$" "$RUNNER_TEMP/sdk-$architecture.txt"
-            grep -Eq '^[[:space:]]*minos[[:space:]]+13[.]0([.]0)?$' "$RUNNER_TEMP/sdk-$architecture.txt"
-          done
+          python3 - "$binary" "$EXPECTED_SDK" <<'PYTHON'
+          import struct
+          import sys
+          from pathlib import Path
+          binary = Path(sys.argv[1]).read_bytes()
+          expected = tuple(map(int, sys.argv[2].split(".")))
+          magic, count = struct.unpack_from(">II", binary)
+          assert magic in {0xcafebabe, 0xcafebabf} and count == 2
+          architectures = {0x1000007: "x86_64", 0x100000c: "arm64"}
+          seen = set()
+          for i in range(count):
+              if magic == 0xcafebabe:
+                  cpu, _, offset, _, _ = struct.unpack_from(">IIIII", binary, 8 + 20 * i)
+              else:
+                  cpu, _, offset, _, _, _ = struct.unpack_from(">IIQQII", binary, 8 + 32 * i)
+              arch = architectures[cpu]
+              seen.add(arch)
+              commands, = struct.unpack_from("<I", binary, offset + 16)
+              offset += 32
+              for _ in range(commands):
+                  command, size = struct.unpack_from("<II", binary, offset)
+                  if command == 0x32:  # LC_BUILD_VERSION
+                      _, _, platform, minimum, sdk, _ = struct.unpack_from("<6I", binary, offset)
+                      assert platform == 1  # macOS
+                      components = lambda n: (n >> 16, (n >> 8) & 255, n & 255)
+                      print(f"{arch}: macOS SDK {components(sdk)}, deployment target {components(minimum)}", flush=True)
+                      assert components(sdk) == (*expected, 0)
+                      assert components(minimum) == (13, 0, 0)
+                      break
+                  offset += size
+              else:
+                  raise AssertionError(f"{arch}: missing LC_BUILD_VERSION")
+          assert seen == set(architectures.values())
+          PYTHON
           app="$RUNNER_TEMP/Card & Envelope Builder.app"
           CARD_ENVELOPE_BINARY="$binary" ./card-envelope-builder/build-app.sh "$app"
           /usr/bin/codesign --verify --deep --strict --all-architectures "$app"
