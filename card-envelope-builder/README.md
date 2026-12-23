@@ -24,9 +24,19 @@ Choose **Find queues** to select your printer. **Check printer settings** checks
 
 Use **Save proof** for the portrait preview. Use the landscape artwork PDF as input when following [the CLI workflow](../et8550-printing/README.md) with a rotation. This applies the rotation once.
 
+## Address Book
+
+Choose **File → Address Book** to add, edit, or delete saved addresses and set a default return address. New projects and address-book batches start with that default when it is ready to use. On the envelope, **Choose…** searches saved names and address lines. The address fields also accept manual text.
+
+In **Envelope Batch**, choose **From Address Book…** and select as many recipients as you need. The batch follows the selection order. You can also enter an unsaved recipient, edit the return address for this batch, and include a back inscription.
+
+To migrate older batches, choose **Import Batch Addresses…** in Address Book. Select JSON files or search a local folder. The app copies senders and recipients, keeps the original files, and counts duplicate entries. Different addresses with the same name appear under **Needs review**. Add a name to **Names to flag for review** when you already know its address may be out of date. Use that filter to review the variants and keep the ones you need.
+
+The address book lives in your macOS Application Support folder at `~/Library/Application Support/local.card-envelope-builder/AddressBook.json`. A document or template can contain the address text you enter or select. Keep real projects, templates, batch JSON, and proofs outside source repositories.
+
 ## Envelope batch
 
-Choose **Import JSON…** in the batch window. Use one array of strings for each address, with the name first. Each address can contain three to five lines. For example:
+Choose **Import JSON…** in the batch window to work directly from a file. Use one array of strings for each address, with the name first. Each address can contain three to five lines. For example:
 
 ```json
 {

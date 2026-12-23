@@ -19,9 +19,24 @@ public struct EnvelopeBatch: Decodable {
     private static let deliveryArea = CGRect(x: 36, y: 45, width: 576, height: 153)
 
     private let schemaVersion: Int
-    private let sender: [String]
+    public let sender: [String]
     public let recipients: [[String]]
     private let back: Inscription?
+
+    public init(sender: PostalAddress, recipients: [PostalAddress],
+                occasion: String? = nil, year: String? = nil) throws {
+        guard !recipients.isEmpty else { throw BuilderError("Choose at least one delivery address.") }
+        if let occasion, let year, PostalAddress.isValidLine(occasion), PostalAddress.isValidLine(year) {
+            back = Inscription(occasion: occasion, year: year)
+        } else if occasion == nil && year == nil {
+            back = nil
+        } else {
+            throw BuilderError("Enter one line each for the back inscription and year.")
+        }
+        schemaVersion = 1
+        self.sender = sender.lines
+        self.recipients = recipients.map(\.lines)
+    }
 
     public var sheets: [Sheet] {
         let fronts = recipients.indices.map { Sheet(number: $0 + 1, isBack: false) }
@@ -41,24 +56,14 @@ public struct EnvelopeBatch: Decodable {
               !batch.recipients.isEmpty else {
             throw BuilderError("Choose a version 1 envelope JSON file with a sender and at least one recipient.")
         }
-        guard validAddress(batch.sender) else { throw BuilderError("The sender needs a name and two to four address lines.") }
-        for (index, address) in batch.recipients.enumerated() where !validAddress(address) {
+        guard PostalAddress.isValid(batch.sender) else { throw BuilderError("The sender needs a name and two to four address lines.") }
+        for (index, address) in batch.recipients.enumerated() where !PostalAddress.isValid(address) {
             throw BuilderError("Recipient \(index + 1) needs a name and two to four address lines.")
         }
-        if let back = batch.back, !validLine(back.occasion) || !validLine(back.year) {
+        if let back = batch.back, !PostalAddress.isValidLine(back.occasion) || !PostalAddress.isValidLine(back.year) {
             throw BuilderError("Enter one line each for the back inscription and year.")
         }
         return batch
-    }
-
-    private static func validAddress(_ address: [String]) -> Bool {
-        (3...5).contains(address.count) && address.allSatisfy(validLine)
-    }
-
-    private static func validLine(_ line: String) -> Bool {
-        !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !line.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
-            && !line.contains(where: \.isNewline)
     }
 
     public func pdf(for sheet: Sheet, typeface: EnvelopeTypeface) throws -> Data {
@@ -129,7 +134,7 @@ public struct EnvelopeBatch: Decodable {
                              fonts: EnvelopeTypeface.Fonts, in context: CGContext) throws {
         let bounds = inkBounds(line).offsetBy(dx: point.x, dy: point.y)
         guard !bounds.isEmpty, area.contains(bounds) else {
-            throw BuilderError("\(label) doesn’t fit. Shorten it in the JSON file and import the file again.")
+            throw BuilderError("\(label) doesn’t fit. Shorten the text and prepare the batch again.")
         }
         let names = [CTFontCopyPostScriptName(fonts.bold) as String, CTFontCopyPostScriptName(fonts.regular) as String]
         for run in CTLineGetGlyphRuns(line) as! [CTRun] {

@@ -34,8 +34,12 @@ final class EnvelopeBatchSession: ObservableObject {
     func open(_ url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let imported = try EnvelopeBatch.load(url)
-        batch = imported
+        install(try EnvelopeBatch.load(url))
+    }
+
+    func install(_ batch: EnvelopeBatch) {
+        guard !busy, result == nil else { return }
+        self.batch = batch
         position = 0
         result = nil
         prepare()
@@ -106,8 +110,12 @@ final class EnvelopeBatchSession: ObservableObject {
 
 struct EnvelopeBatchWindow: View {
     @ObservedObject var session: EnvelopeBatchSession
+    private enum Source { case addressBook, json }
+
     @State private var importing = false
+    @State private var choosingAddresses = false
     @State private var replacing = false
+    @State private var replacementSource = Source.json
     @State private var retrying = false
     @State private var exporting = false
     @State private var fileError: String?
@@ -123,13 +131,16 @@ struct EnvelopeBatchWindow: View {
                     }
                 }
                 Spacer()
-                importButton
+                Button("From Address Book…") { choose(.addressBook) }
+                    .disabled(session.busy || session.result != nil)
+                Button("Import JSON…") { choose(.json) }
+                    .disabled(session.busy || session.result != nil)
             }
             .padding(19)
             Divider()
 
             if session.batch == nil {
-                Text("Import a local JSON file with a sender and recipients.")
+                Text("Choose saved addresses or import a local envelope batch JSON file.")
                     .font(WorkspaceType.body).foregroundStyle(WorkspaceColor.muted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if session.sheet == nil {
@@ -150,6 +161,9 @@ struct EnvelopeBatchWindow: View {
         .foregroundStyle(WorkspaceColor.ink)
         .background(WorkspaceColor.panel)
         .tint(WorkspaceColor.accent)
+        .sheet(isPresented: $choosingAddresses) {
+            AddressBookBatchSheet { session.install($0) }
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do { try session.open(result.get()) }
             catch { fileError = error.localizedDescription }
@@ -165,9 +179,9 @@ struct EnvelopeBatchWindow: View {
         }
         .alert("Replace the current batch?", isPresented: $replacing) {
             Button("Keep batch", role: .cancel) {}
-            Button("Choose JSON…") { importing = true }
+            Button("Continue") { show(replacementSource) }
         } message: {
-            Text("Importing another batch resets the print progress in this window.")
+            Text("Preparing another batch resets the print progress in this window.")
         }
         .alert("Prepare to retry this side?", isPresented: $retrying) {
             Button("Cancel", role: .cancel) {}
@@ -187,12 +201,20 @@ struct EnvelopeBatchWindow: View {
         return "Envelope \(sheet.number) - \(sheet.isBack ? "Back" : "Front")"
     }
 
-    private var importButton: some View {
-        Button("Import JSON…") {
-            if session.position > 0 && session.sheet != nil { replacing = true }
-            else { importing = true }
+    private func choose(_ source: Source) {
+        if session.position > 0 && session.sheet != nil {
+            replacementSource = source
+            replacing = true
+        } else {
+            show(source)
         }
-        .disabled(session.busy || session.result != nil)
+    }
+
+    private func show(_ source: Source) {
+        switch source {
+        case .addressBook: choosingAddresses = true
+        case .json: importing = true
+        }
     }
 
     private var proof: some View {

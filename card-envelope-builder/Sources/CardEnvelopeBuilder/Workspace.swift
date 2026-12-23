@@ -38,6 +38,7 @@ enum WorkspaceType {
 struct Workspace: View {
     @Binding var document: BuilderFile
     @State private var selected = Surface.outside
+    @State private var addressDraft: AddressDraft?
     @State private var showingPhotoPicker = false
     @State private var showingPrintReview = false
     @State private var exporting = false
@@ -85,6 +86,9 @@ struct Workspace: View {
         }
         .fileExporter(isPresented: $exporting, document: export, contentType: .pdf, defaultFilename: exportName) { result in
             if case let .failure(error) = result { self.error = error.localizedDescription }
+        }
+        .sheet(item: $addressDraft) { draft in
+            AddressEditor(draft: draft) { _ in }
         }
         .sheet(isPresented: $showingPrintReview) {
             PrintReview(design: document.design, surface: selected)
@@ -259,10 +263,10 @@ struct Workspace: View {
                     photoControls
                 case .envelope:
                     if archive {
-                        field("Recipient name", text: $document.design.recipient, lines: 2)
+                        addressField("Recipient name", text: $document.design.recipient, lines: 2, nameOnly: true)
                     } else {
-                        field("Return address", text: $document.design.sender, lines: 5)
-                        field("Delivery address", text: $document.design.recipient, lines: 5)
+                        addressField("Return address", text: $document.design.sender, lines: 5)
+                        addressField("Delivery address", text: $document.design.recipient, lines: 5)
                     }
                 }
                 inkPicker
@@ -345,6 +349,23 @@ struct Workspace: View {
                     .font(WorkspaceType.secondary)
                     .foregroundStyle(WorkspaceColor.muted)
             }
+        }
+    }
+
+    private func addressField(_ name: String, text: Binding<String>, lines: Int, nameOnly: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            field(name, text: text, lines: lines)
+                .privacySensitive()
+            HStack {
+                AddressPickerButton(label: name) { address in
+                    text.wrappedValue = nameOnly ? address.name : address.text
+                }
+                if !nameOnly {
+                    Button("Save Address…") { addressDraft = AddressDraft(text: text.wrappedValue) }
+                        .disabled(text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .controlSize(.small)
         }
     }
 

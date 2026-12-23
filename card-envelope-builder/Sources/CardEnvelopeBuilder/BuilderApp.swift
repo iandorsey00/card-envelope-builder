@@ -12,6 +12,14 @@ struct BuilderFile: FileDocument {
 
     init(design: Design = .blank) { self.design = design }
 
+    static func newDocument(store: AddressBookStore = .local) -> Self {
+        var design = Design.blank
+        if let saved = try? store.load().defaultReturnAddress {
+            design.sender = saved.address.text
+        }
+        return Self(design: design)
+    }
+
     init(configuration: ReadConfiguration) throws {
         guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
         design = try Design.decode(bytes)
@@ -42,20 +50,32 @@ struct PDFExport: FileDocument {
 @MainActor
 struct CardEnvelopeBuilderApp: App {
     @StateObject private var envelopeSession = EnvelopeBatchSession()
+    @StateObject private var addressBook = AddressBookSession()
 
     var body: some Scene {
-        DocumentGroup(newDocument: BuilderFile()) { file in
+        DocumentGroup(newDocument: BuilderFile.newDocument()) { file in
             Workspace(document: file.$document)
+                .environmentObject(addressBook)
         }
         .defaultSize(width: 1200, height: 785)
         .commands {
-            CommandGroup(after: .newItem) { OpenEnvelopeBatch() }
+            CommandGroup(after: .newItem) {
+                OpenEnvelopeBatch()
+                OpenAddressBook()
+            }
         }
 
         Window("Envelope Batch", id: "envelope-batch") {
             EnvelopeBatchWindow(session: envelopeSession)
+                .environmentObject(addressBook)
         }
         .defaultSize(width: 900, height: 730)
+
+        Window("Address Book", id: "address-book") {
+            AddressBookWindow()
+                .environmentObject(addressBook)
+        }
+        .defaultSize(width: 720, height: 500)
     }
 }
 

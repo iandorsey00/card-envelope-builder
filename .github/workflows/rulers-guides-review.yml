@@ -2,7 +2,7 @@ name: macOS build and tests
 
 on:
   push:
-    branches: [main, codex/rulers-guides-rc]
+    branches: [main, codex/rulers-guides-rc, codex/address-book-rc]
   workflow_dispatch:
 
 permissions:

@@ -57,6 +57,25 @@ final class EnvelopeBatchTests: XCTestCase {
         }
     }
 
+    func testBatchFromAddressBookUsesSelectionOrderAndSimulatedPrinting() throws {
+        let legacy = try EnvelopeBatch.decode(Data(fixture.utf8))
+        let sender = try PostalAddress(lines: legacy.sender)
+        let selected = try legacy.recipients.reversed().map { try PostalAddress(lines: $0) }
+        let batch = try EnvelopeBatch(sender: sender, recipients: selected, occasion: "Winter Greeting", year: "2027")
+        XCTAssertEqual(batch.sheets, legacy.sheets)
+        XCTAssertEqual(batch.recipients, selected.map(\.lines))
+        let sheet = batch.sheets[0]
+        let plan = try PrintPlan(envelope: batch, sheet: sheet, typeface: .helveticaNeue,
+                                 queueName: "Test", profiles: profiles)
+        let page = try XCTUnwrap(PDFDocument(data: plan.artwork)?.page(at: 0))
+        XCTAssertTrue(try XCTUnwrap(page.string).contains("Casey Park"))
+        let simulated = MockPrint(expectProof: plan.proof, settings: [
+            "media-source main", "print-quality 5", "print-scaling none", "copies 1", "sides one-sided"
+        ])
+        XCTAssertEqual(try plan.submitEnvelope(client: CUPSClient(runner: simulated.run)) { true }, 42)
+        XCTAssertEqual(simulated.names, ["Get-Printer-Attributes", "Validate-Job", "Print-Job"])
+    }
+
     func testReadySendsOnlyOneSheetWithTheDisplayedSettings() throws {
         let batch = try EnvelopeBatch.decode(Data(fixture.utf8))
         for sheet in [batch.sheets[0], batch.sheets[2]] {
